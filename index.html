@@ -284,19 +284,30 @@
     <p class="desc" style="margin-top:6px">邮件不发日常提醒——它只在「找回密码」时用一次。</p>
     <div class="divider"></div>
     <details class="adv">
-      <summary>微信提醒（不推荐：PushPlus 要实名认证，实名要付费）</summary>
-      <p class="desc" style="margin-top:10px">这条路能通，但得先掏钱。PushPlus 从 2024 年 8 月起，未实名的账号调发送接口直接返回 <b>905</b>；实名认证要么付第三方认证费（每次调用都收费），要么买一个月会员抵掉。你自己愿意折腾可以，别推给同学。</p>
-      <p class="desc">真要用：手机浏览器打开 <a href="https://www.pushplus.plus/" target="_blank" rel="noopener">pushplus.plus</a> → 微信扫码登录，登录后页面直接显示 token（32 位）→ 复制粘到下面 → 再去微信关注「pushplus推送加」。</p>
+      <summary>微信提醒（可选：Server酱 每天 5 条免费，不用实名）</summary>
+      <p class="desc" style="margin-top:10px">想让消息直接进微信，用这条。Server酱 注册就给免费额度，一天 5 条，够个人用，不用交钱也不用实名。</p>
+      <p class="desc">三步：手机浏览器打开 <a href="https://sct.ftqq.com/" target="_blank" rel="noopener">sct.ftqq.com</a> → 微信扫码登录 → 在 SendKey 页面复制那串 <b>SCT</b> 开头的密钥 → 粘到下面。然后在微信里关注它的服务号「方糖」，并扫码绑定一次。</p>
       <div class="wechat-row">
-        <input type="password" id="wxToken" placeholder="pushplus token（32 位，别带空格）" autocomplete="off" maxlength="200">
-        <select id="wxChannel">
-          <option value="wechat">微信公众号</option>
-        </select>
-        <button class="btn" id="wxSave">保存</button>
-        <button class="btn small" id="wxTest">发送测试</button>
+        <input type="password" id="scKey" placeholder="SendKey（SCT 开头）" autocomplete="off" maxlength="200">
+        <button class="btn" id="scSave">保存</button>
+        <button class="btn small" id="scTest">发送测试</button>
       </div>
-      <p class="desc" style="margin-top:6px">失败时会直接显示 PushPlus 的原话和错误码，不猜。</p>
-      <div class="error" id="wxError"></div>
+      <p class="desc" style="margin-top:6px">每天最多发 5 条（免费额度就这么多），超了会攒到第二天。<b>点「发送测试」也会占掉 1 条</b>，别反复点。失败会显示它的原话。</p>
+      <div class="error" id="scError"></div>
+      <details class="adv">
+        <summary>备选：PushPlus（要实名认证，实名要付费，不推荐）</summary>
+        <p class="desc" style="margin-top:10px">PushPlus 从 2024 年 8 月起，未实名的账号调发送接口直接返回 <b>905</b>；实名认证要么付第三方认证费（每次调用都收费），要么买一个月会员抵掉。你自己愿意折腾可以，别推给同学。</p>
+        <p class="desc">真要用：手机浏览器打开 <a href="https://www.pushplus.plus/" target="_blank" rel="noopener">pushplus.plus</a> → 微信扫码登录，首页就显示 token（32 位）→ 复制粘到下面 → 关注公众号「pushplus推送加」。</p>
+        <div class="wechat-row">
+          <input type="password" id="wxToken" placeholder="pushplus token（32 位，别带空格）" autocomplete="off" maxlength="200">
+          <select id="wxChannel">
+            <option value="wechat">微信公众号</option>
+          </select>
+          <button class="btn" id="wxSave">保存</button>
+          <button class="btn small" id="wxTest">发送测试</button>
+        </div>
+        <div class="error" id="wxError"></div>
+      </details>
     </details>
     <div class="divider"></div>
     <h3 class="rem-sub">怎么开主动提醒</h3>
@@ -354,8 +365,8 @@
 <button id="fabAdd" class="fab" type="button" aria-label="新增任务"
         onclick="window.__openAdd && window.__openAdd()">+</button>
 
-<script src="/capture.js?v=40"></script>
-<script src="/quotes.js?v=40"></script>
-<script src="/app.js?v=40"></script>
+<script src="/capture.js?v=41"></script>
+<script src="/quotes.js?v=41"></script>
+<script src="/app.js?v=41"></script>
 </body>
 </html>

@@ -647,6 +647,35 @@
       .then(function () { $('pushTestBtn').disabled = false; });
   }
 
+  function loadServerchanState() {
+    api('GET', '/api/serverchan/status').then(function (r) {
+      if (r.configured) $('scError').textContent = '已保存 SendKey（' + r.length + ' 位），不会回显。';
+    }).catch(function () {});
+  }
+  function saveServerchan() {
+    var key = $('scKey').value.trim();
+    $('scError').textContent = '';
+    api('POST', '/api/serverchan/config', { key: key })
+      .then(function (r) {
+        $('scKey').value = '';
+        if (!r.configured) { $('scError').textContent = '已清空微信通道。'; return; }
+        // SCT 开头的 Key 通常 30 多位；明显偏短就是没复制全
+        var n = r.length || 0;
+        $('scError').textContent = n < 20
+          ? '已保存，但只有 ' + n + ' 位，看着像没复制全（SendKey 是 SCT 开头的一长串），建议重新复制。'
+          : '已保存，SendKey 不会回显。';
+      })
+      .catch(function (e) { $('scError').textContent = e.message; });
+  }
+  function testServerchan() {
+    var btn = $('scTest');
+    btn.disabled = true;
+    api('POST', '/api/serverchan/test')
+      .then(function (r) { $('scError').textContent = r.message; })
+      .catch(function (e) { $('scError').textContent = e.message; })
+      .then(function () { btn.disabled = false; });
+  }
+
   function loadWechatState() {
     api('GET', '/api/pushplus/status').then(function (r) {
       $('wxChannel').value = r.channel || 'wechat';
@@ -872,6 +901,7 @@
     persist();
     if (!isGuest) {
       loadPushState();
+      loadServerchanState();
       loadWechatState();
       loadReminderMode();
     }
@@ -1327,6 +1357,8 @@
   $('pushTestBtn').onclick = testPush;
   $('wxSave').onclick = saveWechat;
   $('wxTest').onclick = testWechat;
+  $('scSave').onclick = saveServerchan;
+  $('scTest').onclick = testServerchan;
 
   $('accountBtn').onclick = function () {
     $('acctName').textContent = currentUsername || '—';

@@ -33,6 +33,8 @@ PBKDF2_ROUNDS = 200000
 MAX_BODY = 1024 * 1024
 VAPID_SUBJECT = 'mailto:daily-quadrant@example.com'
 PUSHPLUS_API = os.environ.get('PUSHPLUS_API', 'https://www.pushplus.plus/send')
+# Server酱 Turbo：注册即免费会员，每天 5 条，不需要实名。微信通道的首选。
+SERVERCHAN_API = os.environ.get('SERVERCHAN_API', 'https://sctapi.ftqq.com/%s.send')
 PUSHPLUS_CHANNELS = ('wechat', 'clawbot', 'app', 'extension', 'mail', 'webhook')
 # 只写查证过的错误码。没验过的宁可不解释，也不给一个听起来像那么回事的错答案。
 # 903 是 2026-11-30 用假 token 打真实接口得到的：{"code":903,"data":"无效的用户token","msg":"用户令牌不正确"}
@@ -172,6 +174,13 @@ def init_db():
                 sent_date TEXT NOT NULL,
                 PRIMARY KEY (user_id, task_id, kind, sent_date)
             )''')
+            conn.execute('''CREATE TABLE IF NOT EXISTS channel_quota (
+                user_id INTEGER NOT NULL,
+                channel TEXT NOT NULL,
+                sent_date TEXT NOT NULL,
+                used INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (user_id, channel, sent_date)
+            )''')
             conn.execute('''CREATE TABLE IF NOT EXISTS push_messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
@@ -184,6 +193,7 @@ def init_db():
                 user_id INTEGER PRIMARY KEY,
                 pushplus_token TEXT NOT NULL DEFAULT '',
                 pushplus_channel TEXT NOT NULL DEFAULT 'wechat',
+                serverchan_key TEXT NOT NULL DEFAULT '',
                 email_notify INTEGER NOT NULL DEFAULT 1,
                 reminder_mode TEXT NOT NULL DEFAULT 'normal',
                 FOREIGN KEY(user_id) REFERENCES users(id)
@@ -193,6 +203,8 @@ def init_db():
                 conn.execute('ALTER TABLE settings ADD COLUMN email_notify INTEGER NOT NULL DEFAULT 1')
             if 'reminder_mode' not in s_cols:
                 conn.execute("ALTER TABLE settings ADD COLUMN reminder_mode TEXT NOT NULL DEFAULT 'normal'")
+            if 'serverchan_key' not in s_cols:
+                conn.execute("ALTER TABLE settings ADD COLUMN serverchan_key TEXT NOT NULL DEFAULT ''")
             # 邮箱验证与管理员：对已有库做增量迁移，不丢旧数据
             cols = {r['name'] for r in conn.execute('PRAGMA table_info(users)').fetchall()}
             if 'email' not in cols:
@@ -453,6 +465,95 @@ def send_pushplus(conn, user_id, title, body):
     return ok
 
 
+SERVERCHAN_DAILY = 5      # Server酱 免费版每天 5 条，超了会被拒，所以自己先拦住
+
+
+def serverchan_used(conn, user_id):
+    row = conn.execute(
+        "SELECT used FROM channel_quota WHERE user_id = ? AND channel = 'serverchan' AND sent_date = ?",
+        (user_id, datetime.date.today().isoformat())).fetchone()
+    return row['used'] if row else 0
+
+
+def serverchan_bump(conn, user_id):
+    with conn:
+        conn.execute(
+            "INSERT INTO channel_quota (user_id, channel, sent_date, used) VALUES (?, 'serverchan', ?, 1) "
+            "ON CONFLICT(user_id, channel, sent_date) DO UPDATE SET used = used + 1",
+            (user_id, datetime.date.today().isoformat()))
+
+
+def get_serverchan_key(conn, user_id):
+    row = conn.execute('SELECT serverchan_key FROM settings WHERE user_id = ?', (user_id,)).fetchone()
+    return (row['serverchan_key'] or '') if row else ''
+
+
+def send_serverchan(conn, user_id, title, body):
+    """Server酱 Turbo：一个 POST 就到微信。免费每天 5 条，不用实名。
+
+    官方对 title 的限制：最长 32 字、不能含换行。超了直接报错，所以在本地先截。
+    """
+    key = get_serverchan_key(conn, user_id)
+    if not key:
+        return False, '还没保存 SendKey'
+    used = serverchan_used(conn, user_id)
+    if used >= SERVERCHAN_DAILY:
+        # 免费额度就是 5 条，硬发会被 Server酱 拒，还会拖慢重试
+        return False, '今天 5 条免费额度已经用完（已发 %d 条），剩下的明天接着提醒' % used
+    safe_title = (title or '').replace('\n', ' ').replace('\r', ' ')[:32]
+    data = urllib.parse.urlencode({'title': safe_title, 'desp': body or ''}).encode('utf-8')
+    request = urllib.request.Request(
+        SERVERCHAN_API % urllib.parse.quote(key, safe=''),
+        data=data, method='POST',
+        headers={'Content-Type': 'application/x-www-form-urlencoded'})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            raw = response.read().decode('utf-8', 'replace')
+    except urllib.error.HTTPError as e:
+        body = ''
+        try:
+            body = e.read().decode('utf-8', 'replace')
+        except Exception:
+            pass
+        if e.code == 429:
+            return False, 'Server酱：请求太频繁（429），过一会儿再试'
+        # 4xx 的 body 里通常写着到底哪儿不对，别把它扔掉
+        detail = ''
+        try:
+            parsed = json.loads(body)
+            detail = str(parsed.get('message') or parsed.get('info') or '').strip()
+        except Exception:
+            detail = body.strip()[:80]
+        return False, 'Server酱返回 HTTP %s%s' % (e.code, ('：' + detail) if detail else '')
+    except urllib.error.URLError as e:
+        return False, '连不上 Server酱：%s' % (getattr(e, 'reason', e),)
+    except Exception as e:
+        return False, '请求出错：%s' % e
+
+    try:
+        result = json.loads(raw)
+    except Exception:
+        return False, 'Server酱返回了看不懂的内容：%s' % raw[:80]
+
+    if result.get('code') == 0:
+        serverchan_bump(conn, user_id)
+        return True, ''
+
+    msg = str(result.get('message') or result.get('info') or '').strip() or '没有说明'
+    hint = ''
+    low = msg.lower()
+    if 'limit' in low or 'quota' in low or '超过' in msg or '上限' in msg:
+        hint = '。免费版每天 5 条，超了就等明天，或者升级会员（8 元/月）'
+    return False, 'Server酱说：%s（code %s）%s' % (msg, result.get('code'), hint)
+
+
+def send_wechat(conn, user_id, title, body):
+    """微信通道：配了 Server酱 就走它（免费、不实名），否则回落到 PushPlus。"""
+    if get_serverchan_key(conn, user_id):
+        return send_serverchan(conn, user_id, title, body)
+    return pushplus_send(conn, user_id, title, body)
+
+
 def get_email_notify(conn, user_id):
     row = conn.execute('SELECT email_notify FROM settings WHERE user_id = ?', (user_id,)).fetchone()
     return bool(row['email_notify']) if row else True
@@ -548,7 +649,7 @@ def deliver_push(conn, user_id, title, body, task_id=None, kind=None, check_log=
                 pass
         if delivered:
             queue_message(conn, user_id, title, body, url)
-    wechat_ok = send_pushplus(conn, user_id, title, body) if mode != 'quiet' else False
+    wechat_ok = send_wechat(conn, user_id, title, body)[0] if mode != 'quiet' else False
     email_ok = send_deadline_email(conn, user_id, title, body)
     total = delivered + (1 if wechat_ok else 0) + (1 if email_ok else 0)
     if total and check_log:
@@ -682,6 +783,7 @@ def push_worker():
                 users = conn.execute(
                     'SELECT user_id FROM push_subscriptions '
                     'UNION SELECT user_id FROM settings WHERE pushplus_token <> \'\' '
+                    'UNION SELECT user_id FROM settings WHERE serverchan_key <> \'\' '
                 ).fetchall()
                 for row in users:
                     user_id = row['user_id']
@@ -956,6 +1058,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return
                 self._json(200, {'mode': get_reminder_mode(conn, user['id'])})
                 return
+            if path == '/api/serverchan/status':
+                user = session_user(self, conn)
+                if not user:
+                    self._json(401, {'error': '请先登录'})
+                    return
+                key = get_serverchan_key(conn, user['id'])
+                self._json(200, {'configured': bool(key), 'length': len(key)})
+                return
             if path == '/api/pushplus/status':
                 user = session_user(self, conn)
                 if not user:
@@ -995,6 +1105,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         allowed = ('/api/register', '/api/login', '/api/logout', '/api/state',
                    '/api/push/subscribe', '/api/push/unsubscribe', '/api/push/test',
                    '/api/pushplus/config', '/api/pushplus/test',
+                   '/api/serverchan/config', '/api/serverchan/test',
                    '/api/email/send-code', '/api/admin/smtp', '/api/admin/smtp/test',
                    '/api/password/reset', '/api/email/notify', '/api/email/notify/test',
                    '/api/reminder/mode', '/api/admin/import-all')
@@ -1339,6 +1450,35 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         (user['id'], enabled)
                     )
                 self._json(200, {'ok': True, 'enabled': bool(enabled)})
+                return
+
+            if path == '/api/serverchan/config':
+                key = ''.join(str(body.get('key') or '').split())
+                if key and len(key) > 200:
+                    self._json(400, {'error': 'SendKey 长度异常'})
+                    return
+                with conn:
+                    conn.execute(
+                        'INSERT INTO settings (user_id, serverchan_key) VALUES (?, ?) '
+                        'ON CONFLICT(user_id) DO UPDATE SET serverchan_key = excluded.serverchan_key',
+                        (user['id'], key)
+                    )
+                self._json(200, {'ok': True, 'configured': bool(key), 'length': len(key)})
+                return
+
+            if path == '/api/serverchan/test':
+                if not get_serverchan_key(conn, user['id']):
+                    self._json(400, {'error': '请先保存 SendKey'})
+                    return
+                ok, why = send_serverchan(
+                    conn, user['id'],
+                    '四象限 · 微信提醒测试',
+                    '如果你在微信里看到这条，说明 Server酱 这条通道通了。'
+                )
+                self._json(200, {
+                    'ok': True, 'sent': ok,
+                    'message': '发成功了，去微信「方糖」服务号看看。' if ok else why
+                })
                 return
 
             if path == '/api/pushplus/config':
