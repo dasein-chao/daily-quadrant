@@ -273,26 +273,29 @@
   <div class="modal reminder-modal">
     <h3>提醒设置</h3>
     <div class="cal-block">
-      <p class="desc"><b>加到手机日历（通用，什么手机都行）</b><br>点下面那个按钮下载一个日历文件，点开它，选「日历」导入。之后到点由手机系统自己响，和上课提醒一样，不联网、不装 App、不花钱。</p>
+      <p class="desc"><b>订阅到日历（一次配好，之后自动更新）</b><br>点下面任意一个，地址会自动复制、页面会直接打开到「添加订阅」那一步。你只需要粘贴、点导入。之后你改任务，日历跟着变。</p>
       <p class="cal-actions">
-        <button class="btn primary" id="calDownload">下载日历文件</button>
-        <button class="btn small ghost" id="calCopy">复制订阅地址</button>
+        <button class="btn primary" id="subOutlook">订阅到 Outlook</button>
+        <button class="btn small" id="subGoogle">订阅到 Google 日历</button>
       </p>
       <p class="desc" id="calHint" style="margin-top:6px"></p>
+      <div class="cal-row" style="margin-top:10px">
+        <input type="text" id="calUrl" readonly placeholder="正在生成订阅地址…">
+        <button class="btn small ghost" id="calCopy">复制</button>
+      </div>
+      <p class="desc" style="margin-top:8px"><b>Outlook 打开后怎么点</b>：左侧「添加日历」→「从 Web 订阅」→ 粘贴 → 「导入并保存」。<br><b>Google 打开后怎么点</b>：「其他日历」旁的 + →「通过网址添加」→ 粘贴 → 「添加日历」。</p>
+      <p class="desc" style="margin-top:8px">订阅后不会马上出现：Outlook 约每 3 小时抓一次，Google 约 8–24 小时。到点提醒是准的，因为它跟着事件存进日历了。</p>
       <details class="adv">
-        <summary>下载了但打不开？各品牌怎么导入</summary>
-        <p class="desc" style="margin-top:10px"><b>vivo / 安卓</b>：打开「文件管理」→ 下载 → 找到 <code>每日四象限.ics</code> 点一下 → 选「日历」打开。没反应就进日历 App → 设置 → 日程导入与管理 → 导入日程。</p>
-        <p class="desc"><b>iPhone</b>：在「文件」App 里点这个文件，会弹「添加到日历」。</p>
-        <p class="desc"><b>电脑</b>：Outlook 双击文件即可；Google 日历 → 设置 → 导入和导出 → 选文件导入。</p>
-        <p class="desc"><b>注意</b>：下载导入是<b>一次性快照</b>。你之后新加或改了任务，要再点一次「下载日历文件」重新导入。</p>
+        <summary>不想订阅？也可以下载文件导入（一次性）</summary>
+        <p class="desc" style="margin-top:10px">订阅要等服务器抓取，下载导入是立刻生效——代价是任务改了要重新下一遍。</p>
+        <p><button class="btn small" id="calDownload">下载日历文件</button></p>
+        <p class="desc" style="margin-top:8px"><b>vivo / 安卓</b>：文件管理 → 下载 → 点 <code>每日四象限.ics</code> → 选「日历」打开。没反应就进日历 App → 设置 → 日程导入与管理 → 导入日程。</p>
+        <p class="desc"><b>iPhone</b>：在「文件」App 里点它，会弹「添加到日历」。</p>
       </details>
       <details class="adv">
-        <summary>想让它自己更新，不用每次重导？</summary>
-        <p class="desc" style="margin-top:10px">把下面这串地址，粘到 <b>Google 日历</b>（网页版：其他日历 → 通过网址添加）或 <b>Outlook</b>（添加日历 → 从 Web 订阅）里，订阅一次就行。</p>
-        <div class="cal-row">
-          <input type="text" id="calUrl" readonly placeholder="正在生成订阅地址…">
-        </div>
-        <p class="desc" style="margin-top:6px">为什么不能直接订在手机自带日历里：手机自带日历要靠厂商自己的服务器去抓这个地址，而它在国内多半连不上、或者没有这个入口。Google / Outlook 是同一账号跨设备同步，vivo 里只要绑了这个邮箱账号，事件就会自动出现——你截图里已经绑了 gmail，这条路对你现成可用。</p>
+        <summary>为什么不能直接订在手机自带日历里</summary>
+        <p class="desc" style="margin-top:10px">手机自带日历要靠厂商自己的服务器去抓这个地址，而国内厂商多半没开这个入口（vivo 的「日程导入与管理」里只有邮箱、钉钉、CalDAV，没有网址订阅）。</p>
+        <p class="desc">Google / Outlook 是云端账号，抓取在它们自己的服务器上完成，一台设备订阅、所有登录同一账号的设备自动同步。<b>你截图里 vivo 已经绑了 gmail</b>，所以订到 Google 日历后，手机上会自动出现。</p>
         <p style="margin:8px 0 0"><button class="btn small ghost" id="calRotate">重新生成地址（旧的立即失效）</button></p>
       </details>
     </div>
@@ -391,8 +394,8 @@
 <button id="fabAdd" class="fab" type="button" aria-label="新增任务"
         onclick="window.__openAdd && window.__openAdd()">+</button>
 
-<script src="/capture.js?v=45"></script>
-<script src="/quotes.js?v=45"></script>
-<script src="/app.js?v=45"></script>
+<script src="/capture.js?v=46"></script>
+<script src="/quotes.js?v=46"></script>
+<script src="/app.js?v=46"></script>
 </body>
 </html>

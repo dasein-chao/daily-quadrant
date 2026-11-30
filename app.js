@@ -701,6 +701,34 @@
       })
       .then(function () { btn.disabled = false; });
   }
+  // 一键订阅：把地址写进剪贴板，然后直接打开对应日历的「添加订阅」页面。
+  // 剩下的粘贴 + 点导入，是微软/谷歌那边的表单，没有 URL 参数能预填，只能用户点一下。
+  function subscribeTo(kind) {
+    if (!calPath) { $('calHint').textContent = '地址还在生成，等一秒再点。'; return; }
+    var url = calendarUrl(calPath);
+    var target = kind === 'outlook'
+      ? 'https://outlook.live.com/calendar/0/addcalendar'
+      : 'https://calendar.google.com/calendar/r/settings/addbyurl';
+    var name = kind === 'outlook' ? 'Outlook' : 'Google 日历';
+    function go() {
+      var win = window.open(target, '_blank');
+      if (!win) {
+        $('calHint').textContent = '浏览器拦下了新窗口。地址已复制，手动打开 ' + name + ' → 添加日历 → 从 Web 订阅，粘贴进去。';
+      } else {
+        $('calHint').textContent = '地址已复制，' + name + ' 页面已打开。粘贴 + 点导入就完成了。';
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(go).catch(function () {
+        // 复制失败也要把页面打开，用户还能从下面的输入框长按复制
+        $('calHint').textContent = '自动复制没成功，请长按下面的地址框手动复制，再去 ' + name + ' 粘贴。';
+        go();
+      });
+    } else {
+      $('calHint').textContent = '这个浏览器不支持自动复制，请长按下面的地址框手动复制。';
+      go();
+    }
+  }
   function copyCalendar() {
     var el = $('calUrl');
     if (!el.value) return;
@@ -1444,6 +1472,8 @@
   $('wxSave').onclick = saveWechat;
   $('wxTest').onclick = testWechat;
   $('calCopy').onclick = copyCalendar;
+  $('subOutlook').onclick = function () { subscribeTo('outlook'); };
+  $('subGoogle').onclick = function () { subscribeTo('google'); };
   $('calDownload').onclick = downloadCalendar;
   $('calQuickBtn').onclick = function () {
     $('reminderMask').classList.add('show');
