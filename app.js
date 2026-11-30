@@ -650,6 +650,7 @@
   // 分享码：平台要求 URL 必须带它，日历订阅也一样。
   // 从主屏幕图标打开时 query 会丢，所以第一次见到就记下来。
   var SC_KEY = 'dq_sharecode';
+  var calPath = '';          // /calendar/<token>.ics，下载文件时复用
   function sharecode() {
     var m = location.search.match(/[?&]sharecode=([^&]+)/);
     if (m) { try { localStorage.setItem(SC_KEY, m[1]); } catch (e) {} return m[1]; }
@@ -663,16 +664,42 @@
   }
   function loadCalendarLink() {
     api('GET', '/api/calendar/link').then(function (r) {
-      var url = calendarUrl(r.path);
-      $('calUrl').value = url;
-      // webcal:// 是日历订阅的通用协议：iOS 点它会直接弹「订阅日历」，
-      // 安卓能不能接住看系统注册了没有，接不住就用复制兜底
-      var add = $('calAdd');
-      add.href = url.replace(/^https?:\/\//, 'webcal://');
+      calPath = r.path;
+      $('calUrl').value = calendarUrl(r.path);
       $('calHint').textContent = sharecode()
-        ? '先试点上面的「一键添加到日历」。它没反应，再用「复制」，去日历 App 的「订阅日历」里粘。'
-        : '地址里缺分享码，可能打不开。请从带 ?sharecode= 的链接重新进一次本页，再来复制。';
+        ? '点「下载日历文件」，下完在手机的「下载 / 文件管理」里点开它，选日历导入。'
+        : '地址里缺分享码。请从带 ?sharecode= 的完整链接重新进一次本页再来。';
     }).catch(function (e) { $('calHint').textContent = e.message; });
+  }
+  function downloadCalendar() {
+    if (!calPath) { $('calHint').textContent = '地址还没生成好，等一秒再点。'; return; }
+    var btn = $('calDownload');
+    btn.disabled = true;
+    $('calHint').textContent = '正在准备文件…';
+    // 不用 <a href> 直接指过去：服务端返回的是 inline，浏览器可能直接展示而不是下载。
+    // 先取文本再做成 Blob，文件名也能自己定，不会被服务端那串带走。
+    fetch(calendarUrl(calPath), { credentials: 'same-origin' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('服务器返回 ' + res.status);
+        return res.text();
+      })
+      .then(function (text) {
+        if (text.indexOf('BEGIN:VCALENDAR') < 0) throw new Error('拿到的不是日历文件，可能是登录过期了');
+        var blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = '每日四象限.ics';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        $('calHint').textContent = '已下载。去手机的「下载 / 文件管理」里点开它，选「日历」导入。任务改了要重新下、重新导。';
+      })
+      .catch(function (e) {
+        $('calHint').textContent = '下载失败：' + e.message + '。改用「复制订阅地址」，粘到 Google 日历或 Outlook 里。';
+      })
+      .then(function () { btn.disabled = false; });
   }
   function copyCalendar() {
     var el = $('calUrl');
@@ -684,21 +711,22 @@
       var ok = false;
       try { ok = document.execCommand('copy'); } catch (e) {}
       el.setAttribute('readonly', 'readonly');
-      $('calHint').textContent = ok ? '已复制。' : '自动复制没成功，长按输入框手动复制吧。';
+      $('calHint').textContent = ok ? '已复制。粘到 Google 日历 → 其他日历 → 通过网址添加。' : '自动复制没成功，长按输入框手动复制吧。';
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(el.value)
-        .then(function () { $('calHint').textContent = '已复制。'; })
+        .then(function () { $('calHint').textContent = '已复制。粘到 Google 日历 → 其他日历 → 通过网址添加。'; })
         .catch(fallback);
     } else {
       fallback();
     }
   }
   function rotateCalendar() {
-    if (!window.confirm('重新生成后，手机上已经订好的那个地址会立刻失效，需要在日历里删掉再加一次。确定？')) return;
+    if (!window.confirm('重新生成后，已经用旧地址订阅的地方会立刻失效，需要重新添加。确定？')) return;
     api('POST', '/api/calendar/rotate', {}).then(function (r) {
+      calPath = r.path;
       $('calUrl').value = calendarUrl(r.path);
-      $('calHint').textContent = '已换成新地址，记得回日历里重新添加。';
+      $('calHint').textContent = '已换成新地址，记得重新订阅一次。';
     }).catch(function (e) { $('calHint').textContent = e.message; });
   }
 
@@ -1416,24 +1444,11 @@
   $('wxSave').onclick = saveWechat;
   $('wxTest').onclick = testWechat;
   $('calCopy').onclick = copyCalendar;
-  $('calAdd').addEventListener('click', function (e) {
-    // 地址还没生成时 href 是 #，点了会跳回页首，先拦住
-    if (!this.getAttribute('href') || this.getAttribute('href') === '#') {
-      e.preventDefault();
-      $('calHint').textContent = '订阅地址还在生成，等一秒再点。';
-      return;
-    }
-    // 系统接住了会切到日历 App（页面进后台）。2.5 秒还停在前台，就是没人接
-    setTimeout(function () {
-      if (!document.hidden) {
-        $('calHint').textContent = '你的日历没接住这个链接。改用「复制」，到日历 App 里找「订阅日历 / 日历源管理」粘贴。';
-      }
-    }, 2500);
-  });
+  $('calDownload').onclick = downloadCalendar;
   $('calQuickBtn').onclick = function () {
     $('reminderMask').classList.add('show');
     setTimeout(function () {
-      var el = $('calUrl');
+      var el = $('calDownload');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
     }, 120);
   };
