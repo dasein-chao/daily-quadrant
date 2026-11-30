@@ -282,7 +282,7 @@
     <p class="desc" style="margin-top:14px">浏览器推送：点「开启主动提醒」授权后可收到静默或响铃通知。</p>
     <p class="desc" style="margin-top:6px">邮件不发日常提醒——它只在「找回密码」时用一次。提醒只走浏览器推送和下面的微信。</p>
     <div class="divider"></div>
-    <p class="desc">微信提醒（可选，最稳的那条）：手机浏览器打开 <a href="https://www.pushplus.plus/" target="_blank" rel="noopener">pushplus.plus</a>，微信扫码登录 → 点「一对一推送」→ 复制那串 <b>32 位</b> token → 粘到下面。再去微信关注公众号「pushplus推送加」，否则发了也收不到。</p>
+    <p class="desc">微信提醒（可选，最稳的那条）：手机浏览器打开 <a href="https://www.pushplus.plus/" target="_blank" rel="noopener">pushplus.plus</a>，微信扫码登录 → 点「一对一推送」→ 复制那串 <b>32 位</b> token → 粘到下面。再去微信关注公众号「pushplus推送加」，并在官网完成<b>实名认证</b>（没实名会被拒发），否则配了也收不到。</p>
     <div class="wechat-row">
       <input type="password" id="wxToken" placeholder="pushplus token（32 位，别带空格）" autocomplete="off" maxlength="200">
       <select id="wxChannel">
@@ -349,8 +349,8 @@
 <button id="fabAdd" class="fab" type="button" aria-label="新增任务"
         onclick="window.__openAdd && window.__openAdd()">+</button>
 
-<script src="/capture.js?v=38"></script>
-<script src="/quotes.js?v=38"></script>
-<script src="/app.js?v=38"></script>
+<script src="/capture.js?v=39"></script>
+<script src="/quotes.js?v=39"></script>
+<script src="/app.js?v=39"></script>
 </body>
 </html>

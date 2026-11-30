@@ -34,10 +34,13 @@ MAX_BODY = 1024 * 1024
 VAPID_SUBJECT = 'mailto:daily-quadrant@example.com'
 PUSHPLUS_API = os.environ.get('PUSHPLUS_API', 'https://www.pushplus.plus/send')
 PUSHPLUS_CHANNELS = ('wechat', 'clawbot', 'app', 'extension', 'mail', 'webhook')
-# 只写实测过的错误码。没验过的宁可不解释，也不给一个听起来像那么回事的错答案。
+# 只写查证过的错误码。没验过的宁可不解释，也不给一个听起来像那么回事的错答案。
 # 903 是 2026-11-30 用假 token 打真实接口得到的：{"code":903,"data":"无效的用户token","msg":"用户令牌不正确"}
+# 905 来自 PushPlus 公开文档与多份第三方接入说明：未实名的账号调接口会被拒（code 905）
+# token 固定 32 位，官方页面「发送消息 → 一对一推送 → 一键复制」拿到的就是它
 PUSHPLUS_HINTS = {
-    903: '。token 抄错了，或者复制时少了几位，去 PushPlus 重新复制一次。',
+    903: '。token 抄错了，或者复制时少了几位，回去重新复制一次（应该是 32 位）。',
+    905: '。这个账号没完成实名认证，PushPlus 会拒绝发消息，先去官网实名。',
 }
 
 STATIC = {
