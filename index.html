@@ -139,7 +139,7 @@
       <h2>今日提醒 <span class="hint" id="reminderCount"></span></h2>
       <span class="push-bar">
         <span class="save-state" id="saveState"></span>
-        <button class="btn small" id="pushEnableBtn">开启主动提醒</button>
+        <button class="btn small" id="pushEnableBtn">开启手机通知</button>
         <button class="btn small ghost" id="pushTestBtn">测试推送</button>
         <span class="save-state" id="pushStatus"></span>
       </span>
@@ -279,20 +279,25 @@
     </div>
     <div class="save-state" id="modeState"></div>
     <div class="divider"></div>
-    <p class="desc" style="margin-top:14px">浏览器推送：点「开启主动提醒」授权后可收到静默或响铃通知。</p>
-    <p class="desc" style="margin-top:6px">邮件不发日常提醒——它只在「找回密码」时用一次。提醒只走浏览器推送和下面的微信。</p>
+    <p class="desc" style="margin-top:14px"><b>手机通知（免费，不装 App、不实名）</b>：点首页「开启手机通知」，到点弹在通知栏。<br>iPhone 走苹果自己的推送通道，国内正常（要 iOS 16.4 以上，先「添加到主屏幕」）。<br><b>安卓要留意</b>：网页通知走的是 Google 推送通道，国内网络大多收不到——先试一次，收不到就别指望它，看下面的办法。</p>
+    <p class="desc" id="pushEnvHint" style="display:none;color:#b45309;margin-top:6px"></p>
+    <p class="desc" style="margin-top:6px">邮件不发日常提醒——它只在「找回密码」时用一次。</p>
     <div class="divider"></div>
-    <p class="desc">微信提醒（可选，最稳的那条）：手机浏览器打开 <a href="https://www.pushplus.plus/" target="_blank" rel="noopener">pushplus.plus</a>，微信扫码登录 → 点「一对一推送」→ 复制那串 <b>32 位</b> token → 粘到下面。再去微信关注公众号「pushplus推送加」，并在官网完成<b>实名认证</b>（没实名会被拒发），否则配了也收不到。</p>
-    <div class="wechat-row">
-      <input type="password" id="wxToken" placeholder="pushplus token（32 位，别带空格）" autocomplete="off" maxlength="200">
-      <select id="wxChannel">
-        <option value="wechat">微信公众号</option>
-      </select>
-      <button class="btn" id="wxSave">保存</button>
-      <button class="btn small" id="wxTest">发送测试</button>
-    </div>
-    <p class="desc" style="margin-top:6px">渠道只有微信公众号一个：关注「pushplus推送加」就能收，不用装 App、不用配机器人。测试失败时会直接显示 PushPlus 的原话，不猜。</p>
-    <div class="error" id="wxError"></div>
+    <details class="adv">
+      <summary>微信提醒（不推荐：PushPlus 要实名认证，实名要付费）</summary>
+      <p class="desc" style="margin-top:10px">这条路能通，但得先掏钱。PushPlus 从 2024 年 8 月起，未实名的账号调发送接口直接返回 <b>905</b>；实名认证要么付第三方认证费（每次调用都收费），要么买一个月会员抵掉。你自己愿意折腾可以，别推给同学。</p>
+      <p class="desc">真要用：手机浏览器打开 <a href="https://www.pushplus.plus/" target="_blank" rel="noopener">pushplus.plus</a> → 微信扫码登录，登录后页面直接显示 token（32 位）→ 复制粘到下面 → 再去微信关注「pushplus推送加」。</p>
+      <div class="wechat-row">
+        <input type="password" id="wxToken" placeholder="pushplus token（32 位，别带空格）" autocomplete="off" maxlength="200">
+        <select id="wxChannel">
+          <option value="wechat">微信公众号</option>
+        </select>
+        <button class="btn" id="wxSave">保存</button>
+        <button class="btn small" id="wxTest">发送测试</button>
+      </div>
+      <p class="desc" style="margin-top:6px">失败时会直接显示 PushPlus 的原话和错误码，不猜。</p>
+      <div class="error" id="wxError"></div>
+    </details>
     <div class="divider"></div>
     <h3 class="rem-sub">怎么开主动提醒</h3>
     <div>
@@ -301,14 +306,14 @@
         <p>上面三选一：安静（只进列表，完全不打扰）、普通（静默通知）、强制（响铃）。再重要的事也能选安静。</p>
       </div>
       <div class="howto-step">
-        <b>第二步 · 开手机通知</b>
-        <p>iPhone：先点浏览器「分享」→「添加到主屏幕」，再从主屏幕图标打开，点「开启主动提醒」授权。</p>
-        <p>安卓：直接点「开启主动提醒」授权。微信内置浏览器和部分手机自带浏览器收不到，换 Chrome，或者用下面的微信提醒。</p>
+        <b>第二步 · 开手机通知（免费）</b>
+        <p>安卓：用 Chrome 打开本页 → 点顶部「开启手机通知」→ 允许通知。能不能真收到，取决于你的网络能不能连上 Google 的推送服务，没代理时通常不行。</p>
+        <p>iPhone：iOS 16.4 以上，点 Safari「分享」→「添加到主屏幕」，再从主屏幕图标打开，点「开启手机通知」。</p>
+        <p class="howto-note">在微信里点开一定收不到，微信不让网页发通知。右上角「…」→「在浏览器打开」，用 Chrome 重开一次。</p>
       </div>
       <div class="howto-step">
-        <b>第三步 · 微信提醒（可选，最稳）</b>
-        <p>手机通知会被系统省电策略掐掉，微信不会。想要稳，就在 PushPlus 用微信扫码登录、关注公众号、拿 token 粘到上面，保存后点「发送测试」。</p>
-        <p class="howto-note">邮件不发日常提醒，它只在「找回密码」时用一次。别去邮箱等提醒。</p>
+        <b>第三步 · 收不到怎么办</b>
+        <p>先看手机设置里这个浏览器有没有通知权限，再看系统有没有把它当后台冻结（安卓常见）。实在不行就每天打开页面看一眼「今日提醒」，到点的事也在那里。</p>
       </div>
     </div>
   
@@ -349,8 +354,8 @@
 <button id="fabAdd" class="fab" type="button" aria-label="新增任务"
         onclick="window.__openAdd && window.__openAdd()">+</button>
 
-<script src="/capture.js?v=39"></script>
-<script src="/quotes.js?v=39"></script>
-<script src="/app.js?v=39"></script>
+<script src="/capture.js?v=40"></script>
+<script src="/quotes.js?v=40"></script>
+<script src="/app.js?v=40"></script>
 </body>
 </html>

@@ -554,16 +554,41 @@
     return out;
   }
   function updatePushButton() {
-    $('pushEnableBtn').textContent = pushSubscription ? '关闭主动提醒' : '开启主动提醒';
+    $('pushEnableBtn').textContent = pushSubscription ? '已开启 · 点此关闭' : '开启手机通知';
+  }
+  // 环境不对时，说清是谁的问题、下一步点哪儿。只说「不支持」等于把用户扔在原地。
+  function pushEnvProblem() {
+    var ua = navigator.userAgent || '';
+    if (/MicroMessenger/i.test(ua)) {
+      return '你现在是在微信里打开的，微信不允许网页发通知。点右上角「…」→「在浏览器打开」，用 Chrome 再开这个页面，然后点「开启手机通知」。';
+    }
+    var ios = /iPhone|iPad|iPod/i.test(ua);
+    var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+    if (ios && !standalone) {
+      return 'iPhone 要先「添加到主屏幕」：Safari 底部中间的分享按钮 → 添加到主屏幕，再从桌面图标打开本页，才能开通知（iOS 16.4 以上）。';
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      return '这个浏览器不支持网页通知（国产浏览器常见）。换成 Chrome 或 Edge 打开本页，就能开。';
+    }
+    return '';
+  }
+  function showPushEnvHint(text) {
+    var el = $('pushEnvHint');
+    if (!el) return;
+    el.textContent = text;
+    el.style.display = 'block';
   }
   function disablePushUI(reason) {
     setPushStatus(reason, true);
     $('pushEnableBtn').disabled = true;
     $('pushTestBtn').disabled = true;
+    showPushEnvHint(reason);
   }
   function loadPushState() {
+    var env = pushEnvProblem();
+    if (env) showPushEnvHint(env);
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-      disablePushUI('当前浏览器不支持主动提醒');
+      disablePushUI(env || '当前浏览器不支持主动提醒');
       return;
     }
     api('GET', '/api/push/key').then(function (r) {
@@ -576,7 +601,9 @@
           pushSubscription = sub;
           updatePushButton();
           setPushStatus(sub ? '已开启，临近截止会主动通知'
-            : (Notification.permission === 'denied' ? '通知权限被拒绝，请在浏览器设置中开启' : '未开启'));
+            : (Notification.permission === 'denied'
+              ? '通知权限被浏览器拒了，去系统设置里给这个浏览器开通知'
+              : '还没开启（免费，点左边按钮）'));
         });
     }).catch(function (e) { disablePushUI('推送初始化失败：' + e.message); });
   }
@@ -591,7 +618,10 @@
       return;
     }
     Notification.requestPermission().then(function (perm) {
-      if (perm !== 'granted') { setPushStatus('通知权限未授予', true); return; }
+      if (perm !== 'granted') {
+        setPushStatus('通知权限被拒。到手机「设置 → 应用 → 浏览器 → 通知」里允许，再回来点一次', true);
+        return;
+      }
       return navigator.serviceWorker.ready.then(function (reg) {
         return reg.pushManager.subscribe({
           userVisibleOnly: true,
@@ -603,6 +633,8 @@
       return api('POST', '/api/push/subscribe', { subscription: sub.toJSON() }).then(function () {
         pushSubscription = sub;
         updatePushButton();
+        var hint = $('pushEnvHint');
+        if (hint) hint.style.display = 'none';
         setPushStatus('已开启，临近截止会主动通知');
       });
     }).catch(function (e) { setPushStatus('开启失败：' + e.message, true); });

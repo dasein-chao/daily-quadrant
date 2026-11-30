@@ -432,3 +432,11 @@ footer { margin-top: 24px; color: var(--faint); font-size: 12px; text-align: cen
   .q-choices button { padding: 10px 8px; }
 }
 
+
+/* 折叠区：不推荐的路子收进去，别让人误踩 */
+.adv { margin-top: 10px; }
+.adv summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 9px 0; touch-action: manipulation; }
+.adv summary::-webkit-details-marker { display: none; }
+.adv summary::before { content: '▸ '; }
+.adv[open] summary::before { content: '▾ '; }
+.adv[open] { padding-bottom: 4px; }
