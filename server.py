@@ -1137,6 +1137,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         sc = m.group(1) if m else DQ_SHARECODE
         data['start_url'] = '/?sharecode=' + urllib.parse.quote(sc) if sc else '/'
         data['scope'] = '/'
+        # 图标也可能被网关拦，把分享码挂上去，安装时才不会缺图
+        if sc:
+            q = '?sharecode=' + urllib.parse.quote(sc)
+            for ic in data.get('icons') or []:
+                if isinstance(ic, dict) and '?' not in str(ic.get('src', '')):
+                    ic['src'] = str(ic.get('src', '')) + q
         body = json.dumps(data, ensure_ascii=False).encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', 'application/manifest+json; charset=utf-8')
