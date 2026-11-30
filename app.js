@@ -729,6 +729,24 @@
       go();
     }
   }
+  function checkCalendarHits() {
+    var btn = $('calCheck');
+    btn.disabled = true;
+    $('calCheckState').textContent = '正在查…';
+    api('GET', '/api/calendar/hits').then(function (r) {
+      if (!r.count) {
+        $('calCheckState').textContent = 'Google 一次都没来过。要么还没到抓取时间（8–24 小时），要么它拿到的地址被平台拦了。';
+        return;
+      }
+      var last = r.hits[0];
+      var ua = last.ua || '';
+      var who = /Google/i.test(ua) ? 'Google' : (/Outlook|Microsoft/i.test(ua) ? 'Outlook' : '外部客户端');
+      $('calCheckState').textContent = who + ' 来过 ' + r.count + ' 次，最近一次 ' + last.at.replace('T', ' ') + '（UTC），读到 ' + last.tasks + ' 条任务。';
+    }).catch(function (e) {
+      $('calCheckState').textContent = e.message;
+    }).then(function () { btn.disabled = false; });
+  }
+
   function copyCalendar() {
     var el = $('calUrl');
     if (!el.value) return;
@@ -1472,6 +1490,7 @@
   $('wxSave').onclick = saveWechat;
   $('wxTest').onclick = testWechat;
   $('calCopy').onclick = copyCalendar;
+  $('calCheck').onclick = checkCalendarHits;
   $('subOutlook').onclick = function () { subscribeTo('outlook'); };
   $('subGoogle').onclick = function () { subscribeTo('google'); };
   $('calDownload').onclick = downloadCalendar;

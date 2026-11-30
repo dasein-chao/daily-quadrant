@@ -273,19 +273,29 @@
   <div class="modal reminder-modal">
     <h3>提醒设置</h3>
     <div class="cal-block">
-      <p class="desc"><b>订阅到日历（一次配好，之后自动更新）</b><br>点下面任意一个，地址会自动复制、页面会直接打开到「添加订阅」那一步。你只需要粘贴、点导入。之后你改任务，日历跟着变。</p>
+      <p class="desc"><b>先把任务放进日历，1 分钟就能看到</b><br>点下面第一个按钮下载一个日历文件，在手机上点开它、选「日历」导入。到点由手机系统自己响，和上课提醒一样。</p>
       <p class="cal-actions">
-        <button class="btn primary" id="subGoogle">订阅到 Google 日历</button>
+        <button class="btn primary" id="calDownload">下载日历文件（立刻生效）</button>
+      </p>
+      <p class="desc" style="margin-top:8px"><b>vivo / 安卓</b>：文件管理 → 下载 → 点 <code>每日四象限.ics</code> → 选「日历」打开。<br><b>iPhone</b>：在「文件」App 里点它，会弹「添加到日历」。</p>
+      <p class="desc" style="margin-top:8px"><b>代价</b>：这是<b>一次性</b>的。以后新加或改了任务，要再点一次、再导一次。想要它自己更新，看下面的订阅。</p>
+      <p class="desc" id="calHint" style="margin-top:6px"></p>
+      <div class="divider" style="margin:16px 0"></div>
+      <p class="desc"><b>想让它自己更新，不用每次重导</b><br>点下面任意一个，地址会自动复制、页面会直接打开到「添加订阅」那一步。</p>
+      <p class="cal-actions">
+        <button class="btn" id="subGoogle">订阅到 Google 日历</button>
         <button class="btn small ghost" id="subOutlook">订阅到 Outlook</button>
       </p>
-      <p class="desc" id="calHint" style="margin-top:6px"></p>
       <div class="cal-row" style="margin-top:10px">
         <input type="text" id="calUrl" readonly placeholder="正在生成订阅地址…">
         <button class="btn small ghost" id="calCopy">复制</button>
       </div>
       <p class="desc" style="margin-top:8px"><b>Google 打开后怎么点</b>：「其他日历」旁的 + →「通过网址添加」→ 粘贴 → 「添加日历」。<br><b>Outlook 打开后怎么点</b>：左侧「添加日历」→「从 Web 订阅」→ 粘贴 → 「导入并保存」。</p>
-      <p class="desc" style="margin-top:8px"><b>订阅要等</b>：Google 8–24 小时，Outlook 约 3 小时。这是对方的服务器节奏，改不了。等不及就往下展开「下载文件导入」，那个立刻生效。</p>
-      <p class="desc" style="margin-top:8px"><b>⚠️ 订阅和导入别同时用</b>：两边都会显示任务，手机日历里会出现一模一样的两份。选一个。</p>
+      <p class="desc" style="margin-top:8px"><b>订阅要等</b>：Google 8–24 小时，Outlook 约 3 小时。这是对方的服务器节奏，改不了。所以<b>先下载导入让今天能用</b>，订阅生效后再把导入的那份删掉。</p>
+      <div class="cal-check">
+        <button class="btn small ghost" id="calCheck">已经订阅了？点这里看它来过没有</button>
+      </div>
+      <p class="desc" id="calCheckState" style="margin-top:6px"></p>
       <details class="adv">
         <summary>用 Outlook 前先看这条：手机里可能绑不上微软账号</summary>
         <p class="desc" style="margin-top:10px">在 Outlook 网页上订阅没问题。但要让<b>手机自带的日历</b>也看到，就得在手机里加微软账号——这条路现在基本堵死。</p>
@@ -294,23 +304,10 @@
         <p class="desc"><b>结论</b>：安卓手机优先用 Google 日历订阅。手机上已经登录 Google 账号的话，不用再加任何东西。</p>
       </details>
       <details class="adv">
-        <summary>等不及？下载文件，1 分钟就出现（一次性）</summary>
-        <p class="desc" style="margin-top:10px">下载导入是立刻生效，代价是<b>你以后新加或改了任务，要再下一次、再导一次</b>。提醒照样准。</p>
-        <p><button class="btn small" id="calDownload">下载日历文件</button></p>
-        <p class="desc" style="margin-top:8px"><b>vivo / 安卓</b>：文件管理 → 下载 → 点 <code>每日四象限.ics</code> → 选「日历」打开。没反应就进日历 App → 设置 → 日程导入与管理 → 导入日程。</p>
-        <p class="desc"><b>iPhone</b>：在「文件」App 里点它，会弹「添加到日历」。</p>
-        <p class="desc"><b>Outlook</b>：同一页面「添加日历」→「从文件上传」，传完立刻就有。</p>
-      </details>
-      <details class="adv">
         <summary>为什么不能直接订在手机自带日历里</summary>
         <p class="desc" style="margin-top:10px">手机自带日历要靠厂商自己的服务器去抓这个地址，而国内厂商多半没开这个入口（vivo 的「日程导入与管理」里只有邮箱、钉钉、CalDAV，没有网址订阅）。</p>
         <p class="desc">Google / Outlook 是云端账号，抓取在它们自己的服务器上完成，一台设备订阅、所有登录同一账号的设备自动同步。</p>
         <p style="margin:8px 0 0"><button class="btn small ghost" id="calRotate">重新生成地址（旧的立即失效）</button></p>
-      </details>
-      <details class="adv">
-        <summary>不想加任何账号，只想立刻看到</summary>
-        <p class="desc" style="margin-top:10px">展开上面那个「下载文件导入」，不订阅、不加账号，1 分钟就能在手机日历里看到。代价是任务改了要重导一次。</p>
-        <p class="desc">想省掉重导，就订 Google 日历——你 vivo 已经登录了 Google 账号，订完不用再加任何东西，只是要等 8–24 小时。</p>
       </details>
     </div>
     <div class="divider"></div>
@@ -408,8 +405,8 @@
 <button id="fabAdd" class="fab" type="button" aria-label="新增任务"
         onclick="window.__openAdd && window.__openAdd()">+</button>
 
-<script src="/capture.js?v=48"></script>
-<script src="/quotes.js?v=48"></script>
-<script src="/app.js?v=48"></script>
+<script src="/capture.js?v=50"></script>
+<script src="/quotes.js?v=50"></script>
+<script src="/app.js?v=50"></script>
 </body>
 </html>

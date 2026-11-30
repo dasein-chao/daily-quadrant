@@ -450,3 +450,6 @@ footer { margin-top: 24px; color: var(--faint); font-size: 12px; text-align: cen
 
 .cal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; align-items: center; }
 .cal-actions .btn { text-decoration: none; }
+
+.cal-check { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.cal-check .save-state { font-size: 12px; line-height: 1.5; color: var(--muted); flex: 1; min-width: 0; }

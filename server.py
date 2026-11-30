@@ -174,6 +174,14 @@ def init_db():
                 sent_date TEXT NOT NULL,
                 PRIMARY KEY (user_id, task_id, kind, sent_date)
             )''')
+            conn.execute('''CREATE TABLE IF NOT EXISTS calendar_hits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token TEXT NOT NULL,
+                hit_at TEXT NOT NULL,
+                ua TEXT NOT NULL DEFAULT '',
+                ip TEXT NOT NULL DEFAULT '',
+                tasks INTEGER NOT NULL DEFAULT 0
+            )''')
             conn.execute('''CREATE TABLE IF NOT EXISTS channel_quota (
                 user_id INTEGER NOT NULL,
                 channel TEXT NOT NULL,
@@ -1083,7 +1091,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 state = json.loads(srow['data']) if srow else {'tasks': []}
             except (TypeError, ValueError):
                 state = {'tasks': []}
+            tasks = [t for t in state.get('tasks', [])
+                     if isinstance(t, dict) and t.get('status') != 'done' and t.get('deadline')]
             body = build_ics(state).encode('utf-8')
+            # 记一笔：谁在什么时候来抓过、抓到几条。外部日历抓不到时，这是唯一能查的现场
+            try:
+                ua = str(self.headers.get('User-Agent') or '')[:200]
+                ip = str(self.headers.get('X-Forwarded-For') or self.client_address[0] or '')[:80]
+                with conn:
+                    conn.execute(
+                        'INSERT INTO calendar_hits (token, hit_at, ua, ip, tasks) VALUES (?, ?, ?, ?, ?)',
+                        (token, datetime.datetime.utcnow().isoformat(timespec='seconds'), ua, ip, len(tasks)))
+            except Exception:
+                pass
         self.send_response(200)
         self.send_header('Content-Type', 'text/calendar; charset=utf-8')
         self.send_header('Content-Disposition', 'inline; filename="daily-quadrant.ics"')
@@ -1210,6 +1230,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self._json(401, {'error': '请先登录'})
                     return
                 self._json(200, {'mode': get_reminder_mode(conn, user['id'])})
+                return
+            if path == '/api/calendar/hits':
+                user = session_user(self, conn)
+                if not user:
+                    self._json(401, {'error': '请先登录'})
+                    return
+                row = conn.execute('SELECT calendar_token FROM settings WHERE user_id = ?', (user['id'],)).fetchone()
+                token = (row['calendar_token'] if row else '') or ''
+                if not token:
+                    self._json(200, {'count': 0, 'hits': []})
+                    return
+                hits = conn.execute(
+                    'SELECT hit_at, ua, tasks FROM calendar_hits WHERE token = ? ORDER BY id DESC LIMIT 8',
+                    (token,)).fetchall()
+                self._json(200, {
+                    'count': len(hits),
+                    'hits': [{'at': h['hit_at'], 'ua': h['ua'][:80], 'tasks': h['tasks']} for h in hits]
+                })
                 return
             if path == '/api/calendar/link':
                 user = session_user(self, conn)
