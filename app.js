@@ -708,7 +708,7 @@
     var url = calendarUrl(calPath);
     var target = kind === 'outlook'
       ? 'https://outlook.live.com/calendar/0/addcalendar'
-      : 'https://calendar.google.com/calendar/r/settings/addbyurl';
+      : 'https://calendar.google.com/calendar/u/0/r/settings/addbyurl';
     var name = kind === 'outlook' ? 'Outlook' : 'Google 日历';
     function go() {
       var win = window.open(target, '_blank');
