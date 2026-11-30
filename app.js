@@ -647,6 +647,56 @@
       .then(function () { $('pushTestBtn').disabled = false; });
   }
 
+  // 分享码：平台要求 URL 必须带它，日历订阅也一样。
+  // 从主屏幕图标打开时 query 会丢，所以第一次见到就记下来。
+  var SC_KEY = 'dq_sharecode';
+  function sharecode() {
+    var m = location.search.match(/[?&]sharecode=([^&]+)/);
+    if (m) { try { localStorage.setItem(SC_KEY, m[1]); } catch (e) {} return m[1]; }
+    try { return localStorage.getItem(SC_KEY) || ''; } catch (e) { return ''; }
+  }
+  sharecode();   // 开局记录一次
+
+  function calendarUrl(path) {
+    var sc = sharecode();
+    return location.origin + path + (sc ? '?sharecode=' + sc : '');
+  }
+  function loadCalendarLink() {
+    api('GET', '/api/calendar/link').then(function (r) {
+      $('calUrl').value = calendarUrl(r.path);
+      $('calHint').textContent = sharecode()
+        ? '长按上面这串也能复制。加进手机的「订阅日历」后就不用再管了。'
+        : '地址里缺分享码，可能打不开。请从带 ?sharecode= 的链接重新进一次本页，再来复制。';
+    }).catch(function (e) { $('calHint').textContent = e.message; });
+  }
+  function copyCalendar() {
+    var el = $('calUrl');
+    if (!el.value) return;
+    function fallback() {
+      el.removeAttribute('readonly');
+      el.select();
+      el.setSelectionRange(0, el.value.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      el.setAttribute('readonly', 'readonly');
+      $('calHint').textContent = ok ? '已复制。' : '自动复制没成功，长按输入框手动复制吧。';
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(el.value)
+        .then(function () { $('calHint').textContent = '已复制。'; })
+        .catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+  function rotateCalendar() {
+    if (!window.confirm('重新生成后，手机上已经订好的那个地址会立刻失效，需要在日历里删掉再加一次。确定？')) return;
+    api('POST', '/api/calendar/rotate', {}).then(function (r) {
+      $('calUrl').value = calendarUrl(r.path);
+      $('calHint').textContent = '已换成新地址，记得回日历里重新添加。';
+    }).catch(function (e) { $('calHint').textContent = e.message; });
+  }
+
   function loadServerchanState() {
     api('GET', '/api/serverchan/status').then(function (r) {
       if (r.configured) $('scError').textContent = '已保存 SendKey（' + r.length + ' 位），不会回显。';
@@ -901,6 +951,7 @@
     persist();
     if (!isGuest) {
       loadPushState();
+      loadCalendarLink();
       loadServerchanState();
       loadWechatState();
       loadReminderMode();
@@ -1357,6 +1408,8 @@
   $('pushTestBtn').onclick = testPush;
   $('wxSave').onclick = saveWechat;
   $('wxTest').onclick = testWechat;
+  $('calCopy').onclick = copyCalendar;
+  $('calRotate').onclick = rotateCalendar;
   $('scSave').onclick = saveServerchan;
   $('scTest').onclick = testServerchan;
 

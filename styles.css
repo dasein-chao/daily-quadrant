@@ -440,3 +440,10 @@ footer { margin-top: 24px; color: var(--faint); font-size: 12px; text-align: cen
 .adv summary::before { content: '▸ '; }
 .adv[open] summary::before { content: '▾ '; }
 .adv[open] { padding-bottom: 4px; }
+
+/* 日历订阅：最稳的一条，给它一个框，别混在文字里 */
+.cal-block { background: #f8fafc; border: 1px solid var(--line); border-radius: 12px;
+  padding: 13px 14px; margin: 10px 0 14px; }
+.cal-row { display: flex; gap: 8px; align-items: center; }
+.cal-row input { flex: 1; min-width: 0; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); }

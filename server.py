@@ -194,6 +194,7 @@ def init_db():
                 pushplus_token TEXT NOT NULL DEFAULT '',
                 pushplus_channel TEXT NOT NULL DEFAULT 'wechat',
                 serverchan_key TEXT NOT NULL DEFAULT '',
+                calendar_token TEXT NOT NULL DEFAULT '',
                 email_notify INTEGER NOT NULL DEFAULT 1,
                 reminder_mode TEXT NOT NULL DEFAULT 'normal',
                 FOREIGN KEY(user_id) REFERENCES users(id)
@@ -205,6 +206,8 @@ def init_db():
                 conn.execute("ALTER TABLE settings ADD COLUMN reminder_mode TEXT NOT NULL DEFAULT 'normal'")
             if 'serverchan_key' not in s_cols:
                 conn.execute("ALTER TABLE settings ADD COLUMN serverchan_key TEXT NOT NULL DEFAULT ''")
+            if 'calendar_token' not in s_cols:
+                conn.execute("ALTER TABLE settings ADD COLUMN calendar_token TEXT NOT NULL DEFAULT ''")
             # 邮箱验证与管理员：对已有库做增量迁移，不丢旧数据
             cols = {r['name'] for r in conn.execute('PRAGMA table_info(users)').fetchall()}
             if 'email' not in cols:
@@ -770,6 +773,132 @@ def plan_notifications(tasks, now, already_sent_ids, days_ahead=1):
     return items
 
 
+def ics_escape(text):
+    """ICS 里这几个字符必须转义，否则日历客户端会解析错。"""
+    return (str(text or '')
+            .replace('\\', '\\\\')
+            .replace(';', '\\;')
+            .replace(',', '\\,')
+            .replace('\n', '\\n'))
+
+
+def ics_fold(line):
+    """一行超过 75 字节要折行，续行以空格开头。按字节切，不能把一个汉字劈两半。"""
+    data = line.encode('utf-8')
+    if len(data) <= 75:
+        return line
+    parts, first = [], True
+    while len(data) > (75 if first else 74):
+        cut = 75 if first else 74
+        while cut > 0 and (data[cut] & 0xC0) == 0x80:
+            cut -= 1
+        parts.append(data[:cut])
+        data = data[cut:]
+        first = False
+    parts.append(data)
+    return '\r\n '.join(p.decode('utf-8') for p in parts)
+
+
+def build_ics(state):
+    """把没做完的任务写成 iCalendar。
+
+    提醒交给手机系统日历自己做：事件和 VALARM 都写进文件，到点由系统弹通知，
+    不经过任何推送通道——这才是"上课提醒"那种效果的来源。
+    """
+    today = datetime.date.today()
+    lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Daily Quadrant//CN',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'X-WR-CALNAME:每日四象限',
+        'X-WR-TIMEZONE:Asia/Shanghai',
+        'REFRESH-INTERVAL;VALUE=DURATION:PT30M',
+        'X-PUBLISHED-TTL:PT30M',
+        'BEGIN:VTIMEZONE',
+        'TZID:Asia/Shanghai',
+        'BEGIN:STANDARD',
+        'DTSTART:19700101T000000',
+        'TZOFFSETFROM:+0800',
+        'TZOFFSETTO:+0800',
+        'TZNAME:CST',
+        'END:STANDARD',
+        'END:VTIMEZONE',
+    ]
+    stamp = datetime.datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')
+
+    for task in state.get('tasks', []):
+        if not isinstance(task, dict):
+            continue
+        if task.get('status') == 'done':
+            continue
+        raw_date = task.get('deadline')
+        if not raw_date:
+            continue
+        try:
+            due = datetime.date.fromisoformat(str(raw_date))
+        except ValueError:
+            continue
+        # 太老的别再塞进日历，翻起来烦
+        if (today - due).days > 30:
+            continue
+
+        title = ics_escape(task.get('title') or '没写名字的任务')
+        why = task.get('why') if isinstance(task.get('why'), dict) else {}
+        desc_bits = []
+        if why:
+            desc_bits.append('重要 %s/5 · 紧急 %s/5 · 费劲 %s/5'
+                             % (why.get('impact', '-'), why.get('urgency', '-'), why.get('effort', '-')))
+        desc_bits.append('来自「每日四象限」，在网页里做完后这条会自动消失')
+        desc = ics_escape('\n'.join(desc_bits))
+
+        lines.append('BEGIN:VEVENT')
+        lines.append('UID:%s@daily-quadrant' % ics_escape(task.get('id') or 'x'))
+        lines.append('DTSTAMP:%s' % stamp)
+        raw_time = str(task.get('time') or '').strip()
+        if re.match(r'^\d{1,2}:\d{2}$', raw_time):
+            hh, mm = [int(x) for x in raw_time.split(':')]
+            start = datetime.datetime.combine(due, datetime.time(hh, mm))
+            lines.append('DTSTART;TZID=Asia/Shanghai:%s' % start.strftime('%Y%m%dT%H%M%S'))
+            lines.append('SUMMARY:%s' % title)
+            lines.append('DESCRIPTION:%s' % desc)
+            # 提前量与网页里那套算法一致：难度打底、重要度加权
+            lines.append('BEGIN:VALARM')
+            lines.append('TRIGGER:-PT%dM' % max(1, lead_for(task)))
+            lines.append('ACTION:DISPLAY')
+            lines.append('DESCRIPTION:%s' % title)
+            lines.append('END:VALARM')
+        else:
+            # 没有钟点的，当天早上 9 点提醒一次
+            start = datetime.datetime.combine(due, datetime.time(9, 0))
+            lines.append('DTSTART;TZID=Asia/Shanghai:%s' % start.strftime('%Y%m%dT%H%M%S'))
+            lines.append('SUMMARY:%s' % title)
+            lines.append('DESCRIPTION:%s' % desc)
+            lines.append('BEGIN:VALARM')
+            lines.append('TRIGGER:-PT0M')
+            lines.append('ACTION:DISPLAY')
+            lines.append('DESCRIPTION:%s' % title)
+            lines.append('END:VALARM')
+        lines.append('END:VEVENT')
+
+    lines.append('END:VCALENDAR')
+    return ''.join(ics_fold(line) + '\r\n' for line in lines)
+
+
+def get_or_create_calendar_token(conn, user_id):
+    row = conn.execute('SELECT calendar_token FROM settings WHERE user_id = ?', (user_id,)).fetchone()
+    if row and row['calendar_token']:
+        return row['calendar_token']
+    token = secrets.token_urlsafe(24)
+    with conn:
+        conn.execute(
+            'INSERT INTO settings (user_id, calendar_token) VALUES (?, ?) '
+            'ON CONFLICT(user_id) DO UPDATE SET calendar_token = excluded.calendar_token',
+            (user_id, token))
+    return token
+
+
 def push_worker():
     """每分钟扫一次。按规划好的时间线一条一条推，不打包、不连打。
     发送失败不记日志，下一分钟自动重试。
@@ -942,6 +1071,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise ValueError('body must be object')
         return data
 
+    def _calendar_ics(self, path):
+        """日历订阅入口。URL 里的 token 就是凭证，不带登录态——手机日历不会替你登录。"""
+        name = path[len('/calendar/'):]
+        if not re.match(r'^[A-Za-z0-9_-]{16,64}\.ics$', name):
+            self._json(404, {'error': 'not found'})
+            return
+        token = name[:-4]
+        with closing(connect()) as conn:
+            row = conn.execute('SELECT user_id FROM settings WHERE calendar_token = ?', (token,)).fetchone()
+            if not row:
+                self._json(404, {'error': 'not found'})
+                return
+            srow = conn.execute('SELECT data FROM states WHERE user_id = ?', (row['user_id'],)).fetchone()
+            try:
+                state = json.loads(srow['data']) if srow else {'tasks': []}
+            except (TypeError, ValueError):
+                state = {'tasks': []}
+            body = build_ics(state).encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/calendar; charset=utf-8')
+        self.send_header('Content-Disposition', 'inline; filename="daily-quadrant.ics"')
+        self.send_header('Cache-Control', 'no-cache, max-age=0')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _static(self, path):
         entry = STATIC.get(path)
         if not entry:
@@ -965,6 +1120,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         if path in STATIC:
             self._static(path)
+            return
+        if path.startswith('/calendar/'):
+            self._calendar_ics(path)
             return
         with closing(connect()) as conn:
             if path == '/api/me':
@@ -1058,6 +1216,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return
                 self._json(200, {'mode': get_reminder_mode(conn, user['id'])})
                 return
+            if path == '/api/calendar/link':
+                user = session_user(self, conn)
+                if not user:
+                    self._json(401, {'error': '请先登录'})
+                    return
+                token = get_or_create_calendar_token(conn, user['id'])
+                self._json(200, {'path': '/calendar/%s.ics' % token})
+                return
             if path == '/api/serverchan/status':
                 user = session_user(self, conn)
                 if not user:
@@ -1106,6 +1272,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                    '/api/push/subscribe', '/api/push/unsubscribe', '/api/push/test',
                    '/api/pushplus/config', '/api/pushplus/test',
                    '/api/serverchan/config', '/api/serverchan/test',
+                   '/api/calendar/rotate',
                    '/api/email/send-code', '/api/admin/smtp', '/api/admin/smtp/test',
                    '/api/password/reset', '/api/email/notify', '/api/email/notify/test',
                    '/api/reminder/mode', '/api/admin/import-all')
@@ -1450,6 +1617,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         (user['id'], enabled)
                     )
                 self._json(200, {'ok': True, 'enabled': bool(enabled)})
+                return
+
+            if path == '/api/calendar/rotate':
+                token = secrets.token_urlsafe(24)
+                with conn:
+                    conn.execute(
+                        'INSERT INTO settings (user_id, calendar_token) VALUES (?, ?) '
+                        'ON CONFLICT(user_id) DO UPDATE SET calendar_token = excluded.calendar_token',
+                        (user['id'], token))
+                self._json(200, {'ok': True, 'path': '/calendar/%s.ics' % token})
                 return
 
             if path == '/api/serverchan/config':
