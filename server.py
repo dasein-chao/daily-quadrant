@@ -1095,15 +1095,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                      if isinstance(t, dict) and t.get('status') != 'done' and t.get('deadline')]
             body = build_ics(state).encode('utf-8')
             # 记一笔：谁在什么时候来抓过、抓到几条。外部日历抓不到时，这是唯一能查的现场
-            try:
-                ua = str(self.headers.get('User-Agent') or '')[:200]
-                ip = str(self.headers.get('X-Forwarded-For') or self.client_address[0] or '')[:80]
-                with conn:
-                    conn.execute(
-                        'INSERT INTO calendar_hits (token, hit_at, ua, ip, tasks) VALUES (?, ?, ?, ?, ?)',
-                        (token, datetime.datetime.utcnow().isoformat(timespec='seconds'), ua, ip, len(tasks)))
-            except Exception:
-                pass
+            ua = str(self.headers.get('User-Agent') or '')[:200]
+            # 自检请求是服务器自己发的，不算「外部来过」，不然日志永远显示来过一次
+            if not ua.startswith('DQ-SelfTest'):
+                try:
+                    ip = str(self.headers.get('X-Forwarded-For') or self.client_address[0] or '')[:80]
+                    with conn:
+                        conn.execute(
+                            'INSERT INTO calendar_hits (token, hit_at, ua, ip, tasks) VALUES (?, ?, ?, ?, ?)',
+                            (token, datetime.datetime.utcnow().isoformat(timespec='seconds'), ua, ip, len(tasks)))
+                except Exception:
+                    pass
         self.send_response(200)
         self.send_header('Content-Type', 'text/calendar; charset=utf-8')
         self.send_header('Content-Disposition', 'inline; filename="daily-quadrant.ics"')
@@ -1248,6 +1250,41 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     'count': len(hits),
                     'hits': [{'at': h['hit_at'], 'ua': h['ua'][:80], 'tasks': h['tasks']} for h in hits]
                 })
+                return
+            if path == '/api/calendar/selftest':
+                # 用外部抓取器的身份，把这条地址从公网走一遍。
+                # 答案只有两种：200（Google 能拿到日历）或 403（被平台挡在门外）。
+                user = session_user(self, conn)
+                if not user:
+                    self._json(401, {'error': '请先登录'})
+                    return
+                netloc = (self.headers.get('Host') or '').strip()
+                if not netloc:
+                    self._json(400, {'error': '读不到域名'})
+                    return
+                token = get_or_create_calendar_token(conn, user['id'])
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                sc = (qs.get('sharecode') or [''])[0]
+                scheme = 'http' if netloc.startswith(('127.0.0.1', 'localhost')) else 'https'
+                base = '%s://%s/calendar/%s.ics' % (scheme, netloc, token)
+                out = {'events': 0, 'valid': False, 'bytes': 0}
+                for key, url in (
+                        ('noSharecode', base),
+                        ('withSharecode', base + ('?sharecode=' + urllib.parse.quote(sc) if sc else ''))):
+                    try:
+                        req = urllib.request.Request(url, headers={'User-Agent': 'DQ-SelfTest/1.0'})
+                        with urllib.request.urlopen(req, timeout=12) as resp:
+                            body = resp.read()
+                            out[key] = resp.status
+                            if key == 'withSharecode':
+                                out['events'] = body.count(b'BEGIN:VEVENT')
+                                out['valid'] = body.startswith(b'BEGIN:VCALENDAR')
+                                out['bytes'] = len(body)
+                    except urllib.error.HTTPError as e:
+                        out[key] = e.code
+                    except Exception as e:
+                        out[key] = 'err: ' + str(e)[:50]
+                self._json(200, out)
                 return
             if path == '/api/calendar/link':
                 user = session_user(self, conn)

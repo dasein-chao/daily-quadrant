@@ -732,18 +732,29 @@
   function checkCalendarHits() {
     var btn = $('calCheck');
     btn.disabled = true;
-    $('calCheckState').textContent = '正在查…';
-    api('GET', '/api/calendar/hits').then(function (r) {
-      if (!r.count) {
-        $('calCheckState').textContent = 'Google 一次都没来过。要么还没到抓取时间（8–24 小时），要么它拿到的地址被平台拦了。';
-        return;
+    $('calCheckState').textContent = '正在以外部的身份试一次…';
+    var sc = sharecode();
+    var probe = api('GET', '/api/calendar/selftest' + (sc ? '?sharecode=' + encodeURIComponent(sc) : ''))
+      .catch(function () { return null; });
+    var hitsReq = api('GET', '/api/calendar/hits').catch(function () { return null; });
+    Promise.all([probe, hitsReq]).then(function (res) {
+      var t = res[0] || {}, h = res[1] || {}, lines = [];
+      if (t.valid) {
+        lines.push('地址是通的：外部抓取刚试了一次，拿到 ' + t.events + ' 条任务。');
+      } else if (typeof t.withSharecode === 'number') {
+        lines.push('地址不通：外部抓取拿到 HTTP ' + t.withSharecode + '，进不来。点上面的「复制地址」重拿一次完整链接再贴。');
       }
-      var last = r.hits[0];
-      var ua = last.ua || '';
-      var who = /Google/i.test(ua) ? 'Google' : (/Outlook|Microsoft/i.test(ua) ? 'Outlook' : '外部客户端');
-      $('calCheckState').textContent = who + ' 来过 ' + r.count + ' 次，最近一次 ' + last.at.replace('T', ' ') + '（UTC），读到 ' + last.tasks + ' 条任务。';
-    }).catch(function (e) {
-      $('calCheckState').textContent = e.message;
+      if (t.noSharecode === 403) {
+        lines.push('不带分享码会被平台直接挡（403），所以贴给 Google 的地址结尾必须带 ?sharecode=…');
+      }
+      if (h.count) {
+        var last = h.hits[0], ua = last.ua || '';
+        var who = /Google/i.test(ua) ? 'Google' : (/Outlook|Microsoft/i.test(ua) ? 'Outlook' : '外部客户端');
+        lines.push(who + ' 来过 ' + h.count + ' 次，最近 ' + last.at.replace('T', ' ') + '（UTC），读到 ' + last.tasks + ' 条。');
+      } else {
+        lines.push('它本人还没来过。地址通了就只剩等：Google 抓取周期最长 24 小时。');
+      }
+      $('calCheckState').textContent = lines.join(' ');
     }).then(function () { btn.disabled = false; });
   }
 

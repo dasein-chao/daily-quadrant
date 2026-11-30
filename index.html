@@ -290,10 +290,11 @@
         <input type="text" id="calUrl" readonly placeholder="正在生成订阅地址…">
         <button class="btn small ghost" id="calCopy">复制</button>
       </div>
-      <p class="desc" style="margin-top:8px"><b>Google 打开后怎么点</b>：「其他日历」旁的 + →「通过网址添加」→ 粘贴 → 「添加日历」。<br><b>Outlook 打开后怎么点</b>：左侧「添加日历」→「从 Web 订阅」→ 粘贴 → 「导入并保存」。</p>
-      <p class="desc" style="margin-top:8px"><b>订阅要等</b>：Google 8–24 小时，Outlook 约 3 小时。这是对方的服务器节奏，改不了。所以<b>先下载导入让今天能用</b>，订阅生效后再把导入的那份删掉。</p>
+      <p class="desc" style="margin-top:8px"><b>Google</b>：「其他日历」旁的 + →「通过网址添加」→ 粘贴 →「添加日历」。<b>Outlook</b>：左侧「添加日历」→「从 Web 订阅」→ 粘贴 →「导入并保存」。</p>
+      <p class="desc" style="margin-top:8px"><b>粘贴的地址必须带 ?sharecode=…</b>，就是上面框里那一整条，别截断。少了它，平台会直接拦成 403，对方的服务器永远进不来。</p>
+      <p class="desc" style="margin-top:8px"><b>订阅要等</b>：Google 8–24 小时，Outlook 约 3 小时，这是对方的节奏。想今天就用，先下载导入；订阅生效后把导入的那份删掉。</p>
       <div class="cal-check">
-        <button class="btn small ghost" id="calCheck">已经订阅了？点这里看它来过没有</button>
+        <button class="btn small ghost" id="calCheck">点这里测：它现在能不能进来</button>
       </div>
       <p class="desc" id="calCheckState" style="margin-top:6px"></p>
       <details class="adv">
@@ -407,6 +408,6 @@
 
 <script src="/capture.js?v=50"></script>
 <script src="/quotes.js?v=50"></script>
-<script src="/app.js?v=50"></script>
+<script src="/app.js?v=51"></script>
 </body>
 </html>
