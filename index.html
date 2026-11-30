@@ -282,16 +282,16 @@
     <p class="desc" style="margin-top:14px">浏览器推送：点「开启主动提醒」授权后可收到静默或响铃通知。</p>
     <p class="desc" style="margin-top:6px">邮件不发日常提醒——它只在「找回密码」时用一次。提醒只走浏览器推送和下面的微信。</p>
     <div class="divider"></div>
-    <p class="desc">微信提醒（可选，最稳的那条）：去 PushPlus 用微信扫码登录，关注它的公众号，把 token 粘到下面。</p>
+    <p class="desc">微信提醒（可选，最稳的那条）：手机浏览器打开 <a href="https://www.pushplus.plus/" target="_blank" rel="noopener">pushplus.plus</a>，微信扫码登录 → 点「一对一推送」→ 复制那串 <b>32 位</b> token → 粘到下面。再去微信关注公众号「pushplus推送加」，否则发了也收不到。</p>
     <div class="wechat-row">
-      <input type="password" id="wxToken" placeholder="pushplus token（可选）" autocomplete="off" maxlength="200">
+      <input type="password" id="wxToken" placeholder="pushplus token（32 位，别带空格）" autocomplete="off" maxlength="200">
       <select id="wxChannel">
         <option value="wechat">微信公众号</option>
       </select>
       <button class="btn" id="wxSave">保存</button>
       <button class="btn small" id="wxTest">发送测试</button>
     </div>
-    <p class="desc" style="margin-top:6px">渠道只有微信公众号一个：关注「pushplus推送加」就能收，不用装 App、不用配机器人。</p>
+    <p class="desc" style="margin-top:6px">渠道只有微信公众号一个：关注「pushplus推送加」就能收，不用装 App、不用配机器人。测试失败时会直接显示 PushPlus 的原话，不猜。</p>
     <div class="error" id="wxError"></div>
     <div class="divider"></div>
     <h3 class="rem-sub">怎么开主动提醒</h3>
@@ -349,8 +349,8 @@
 <button id="fabAdd" class="fab" type="button" aria-label="新增任务"
         onclick="window.__openAdd && window.__openAdd()">+</button>
 
-<script src="/capture.js?v=37"></script>
-<script src="/quotes.js?v=37"></script>
-<script src="/app.js?v=37"></script>
+<script src="/capture.js?v=38"></script>
+<script src="/quotes.js?v=38"></script>
+<script src="/app.js?v=38"></script>
 </body>
 </html>

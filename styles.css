@@ -282,7 +282,7 @@ footer { margin-top: 24px; color: var(--faint); font-size: 12px; text-align: cen
 .field textarea { resize: vertical; min-height: 64px; }
 .field .tip { color: var(--muted); font-size: 12px; margin-top: 5px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.error { color: #b91c1c; font-size: 13px; min-height: 20px; }
+.error { color: #b91c1c; font-size: 13px; min-height: 20px; line-height: 1.6; word-break: break-word; }
 .review-item { border: 1px solid var(--line); border-radius: 10px; padding: 12px 13px; margin-bottom: 10px; }
 .review-item .rt { font-weight: 600; margin-bottom: 9px; word-break: break-word; }
 .review-item .rrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }

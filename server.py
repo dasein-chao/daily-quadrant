@@ -34,6 +34,11 @@ MAX_BODY = 1024 * 1024
 VAPID_SUBJECT = 'mailto:daily-quadrant@example.com'
 PUSHPLUS_API = os.environ.get('PUSHPLUS_API', 'https://www.pushplus.plus/send')
 PUSHPLUS_CHANNELS = ('wechat', 'clawbot', 'app', 'extension', 'mail', 'webhook')
+# 只写实测过的错误码。没验过的宁可不解释，也不给一个听起来像那么回事的错答案。
+# 903 是 2026-11-30 用假 token 打真实接口得到的：{"code":903,"data":"无效的用户token","msg":"用户令牌不正确"}
+PUSHPLUS_HINTS = {
+    903: '。token 抄错了，或者复制时少了几位，去 PushPlus 重新复制一次。',
+}
 
 STATIC = {
     '/': ('index.html', 'text/html; charset=utf-8'),
@@ -392,10 +397,15 @@ def get_pushplus_config(conn, user_id):
     return row['pushplus_token'], row['pushplus_channel']
 
 
-def send_pushplus(conn, user_id, title, body):
+def pushplus_send(conn, user_id, title, body):
+    """发一条微信消息，返回 (成功?, 给人看的原因)。
+
+    失败原因必须带回来。以前一律吞成 False，前端只能说「检查 token 或网络」，
+    等于让用户猜。现在把 PushPlus 的原话（code + msg）直接摊给用户。
+    """
     token, channel = get_pushplus_config(conn, user_id)
     if not token:
-        return False
+        return False, '还没保存 token'
     payload = {
         'token': token,
         'title': title,
@@ -403,18 +413,41 @@ def send_pushplus(conn, user_id, title, body):
         'template': 'txt',
         'channel': channel or 'wechat'
     }
+    request = urllib.request.Request(
+        PUSHPLUS_API,
+        data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
+        method='POST',
+        headers={'Content-Type': 'application/json'}
+    )
     try:
-        request = urllib.request.Request(
-            PUSHPLUS_API,
-            data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
-            method='POST',
-            headers={'Content-Type': 'application/json'}
-        )
         with urllib.request.urlopen(request, timeout=10) as response:
-            result = json.loads(response.read().decode('utf-8'))
-            return result.get('code') == 200
+            raw = response.read().decode('utf-8', 'replace')
+    except urllib.error.HTTPError as e:
+        return False, 'PushPlus 返回 HTTP %s' % e.code
+    except urllib.error.URLError as e:
+        return False, '连不上 PushPlus：%s' % (getattr(e, 'reason', e),)
+    except Exception as e:
+        return False, '请求出错：%s' % e
+
+    try:
+        result = json.loads(raw)
     except Exception:
-        return False
+        return False, 'PushPlus 返回了看不懂的内容：%s' % raw[:80]
+
+    if result.get('code') == 200:
+        return True, ''
+
+    code = result.get('code')
+    msg = str(result.get('msg') or '').strip()
+    detail = str(result.get('data') or '').strip()
+    said = msg or detail or '没有说明'
+    hint = PUSHPLUS_HINTS.get(code, '')
+    return False, ('PushPlus 说：%s（code %s）%s' % (said, code, hint)).strip()
+
+
+def send_pushplus(conn, user_id, title, body):
+    ok, _ = pushplus_send(conn, user_id, title, body)
+    return ok
 
 
 def get_email_notify(conn, user_id):
@@ -1306,7 +1339,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
 
             if path == '/api/pushplus/config':
-                token = str(body.get('token') or '').strip()
+                # 从手机复制 token 常带空格或换行，PushPlus 的 token 是连续一串，空白一定是误粘
+                token = ''.join(str(body.get('token') or '').split())
                 channel = str(body.get('channel') or 'wechat')
                 if channel not in PUSHPLUS_CHANNELS:
                     self._json(400, {'error': '不支持的渠道'})
@@ -1321,7 +1355,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         'pushplus_channel = excluded.pushplus_channel',
                         (user['id'], token, channel)
                     )
-                self._json(200, {'ok': True, 'configured': bool(token)})
+                self._json(200, {'ok': True, 'configured': bool(token), 'length': len(token)})
                 return
 
             if path == '/api/pushplus/test':
@@ -1329,13 +1363,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not token:
                     self._json(400, {'error': '请先保存 pushplus token'})
                     return
-                ok = send_pushplus(
+                ok, why = pushplus_send(
                     conn, user['id'],
                     '四象限 · 微信提醒测试',
                     '如果你在微信里看到这条消息，说明微信提醒已经接通。'
                 )
-                self._json(200, {'ok': True, 'sent': ok,
-                                 'message': '请求已提交，请查看微信' if ok else '请求失败，检查 token 或网络'})
+                self._json(200, {
+                    'ok': True,
+                    'sent': ok,
+                    'message': '发成功了，去微信看看（公众号「pushplus推送加」的会话里）。'
+                               if ok else why
+                })
                 return
 
 

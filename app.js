@@ -627,7 +627,15 @@
       .then(function (r) {
         $('wxToken').value = '';
         loadWechatState();
-        $('wxError').textContent = r.configured ? '已保存，token 不会回显。' : '已清空微信提醒配置。';
+        if (!r.configured) {
+          $('wxError').textContent = '已清空微信提醒配置。';
+          return;
+        }
+        var n = r.length || 0;
+        // PushPlus 的 token 是连续 32 位。位数不对，多半是复制时只框住了一半
+        $('wxError').textContent = n === 32
+          ? '已保存，token 不会回显。'
+          : '已保存，但它只有 ' + n + ' 位（PushPlus 的 token 是 32 位），可能没复制全，回去再复制一次。';
       })
       .catch(function (e) { $('wxError').textContent = e.message; });
   }
