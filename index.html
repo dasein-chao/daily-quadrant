@@ -284,19 +284,29 @@
         <button class="btn small ghost" id="calCopy">复制</button>
       </div>
       <p class="desc" style="margin-top:8px"><b>Outlook 打开后怎么点</b>：左侧「添加日历」→「从 Web 订阅」→ 粘贴 → 「导入并保存」。<br><b>Google 打开后怎么点</b>：「其他日历」旁的 + →「通过网址添加」→ 粘贴 → 「添加日历」。</p>
-      <p class="desc" style="margin-top:8px">订阅后不会马上出现：Outlook 约每 3 小时抓一次，Google 约 8–24 小时。到点提醒是准的，因为它跟着事件存进日历了。</p>
+      <p class="desc" style="margin-top:8px"><b>订阅要等</b>：Outlook 约 3 小时抓一次，Google 8–24 小时。这是微软和谷歌服务器自己的节奏，改不了。等不及就先往下展开「下载文件导入」，那个是立刻生效的。</p>
+      <p class="desc" style="margin-top:8px"><b>⚠️ 订阅和导入别同时用</b>：两边都会显示任务，手机日历里会出现一模一样的两份。选一个。</p>
       <details class="adv">
-        <summary>不想订阅？也可以下载文件导入（一次性）</summary>
-        <p class="desc" style="margin-top:10px">订阅要等服务器抓取，下载导入是立刻生效——代价是任务改了要重新下一遍。</p>
+        <summary>等不及？下载文件，1 分钟就出现（一次性）</summary>
+        <p class="desc" style="margin-top:10px">下载导入是立刻生效，代价是<b>你以后新加或改了任务，要再下一次、再导一次</b>。提醒照样准。</p>
         <p><button class="btn small" id="calDownload">下载日历文件</button></p>
         <p class="desc" style="margin-top:8px"><b>vivo / 安卓</b>：文件管理 → 下载 → 点 <code>每日四象限.ics</code> → 选「日历」打开。没反应就进日历 App → 设置 → 日程导入与管理 → 导入日程。</p>
         <p class="desc"><b>iPhone</b>：在「文件」App 里点它，会弹「添加到日历」。</p>
+        <p class="desc"><b>Outlook</b>：同一页面「添加日历」→「从文件上传」，传完立刻就有。</p>
       </details>
       <details class="adv">
         <summary>为什么不能直接订在手机自带日历里</summary>
         <p class="desc" style="margin-top:10px">手机自带日历要靠厂商自己的服务器去抓这个地址，而国内厂商多半没开这个入口（vivo 的「日程导入与管理」里只有邮箱、钉钉、CalDAV，没有网址订阅）。</p>
-        <p class="desc">Google / Outlook 是云端账号，抓取在它们自己的服务器上完成，一台设备订阅、所有登录同一账号的设备自动同步。<b>你截图里 vivo 已经绑了 gmail</b>，所以订到 Google 日历后，手机上会自动出现。</p>
+        <p class="desc">Google / Outlook 是云端账号，抓取在它们自己的服务器上完成，一台设备订阅、所有登录同一账号的设备自动同步。</p>
         <p style="margin:8px 0 0"><button class="btn small ghost" id="calRotate">重新生成地址（旧的立即失效）</button></p>
+      </details>
+      <details class="adv">
+        <summary>订到 Outlook 会导致手机多一个账号吗？</summary>
+        <p class="desc" style="margin-top:10px">会。vivo 日历只认「账号」，要在自带日历里看到 Outlook 的日程，就得在 vivo 的「添加账号 → 邮箱」里再加一个微软账号，于是你会有 gmail + 微软两个。</p>
+        <p class="desc"><b>不想多绑，两条路：</b></p>
+        <p class="desc">一、<b>订到 Google 日历</b>。你 vivo 已经绑了 gmail，订完自动出现，不用再加任何账号。缺点是抓取慢些（8–24 小时）。</p>
+        <p class="desc">二、装 <b>Outlook App</b>，在 App 里登录微软账号，取消在 vivo 里绑。提醒由 App 自己弹，但国内安卓 App 推送不如手机自带日历稳。</p>
+        <p class="desc">三、<b>干脆不订阅</b>，用下载导入。不绑任何新账号，立刻生效，只是任务改了要重导一次。</p>
       </details>
     </div>
     <div class="divider"></div>
@@ -394,8 +404,8 @@
 <button id="fabAdd" class="fab" type="button" aria-label="新增任务"
         onclick="window.__openAdd && window.__openAdd()">+</button>
 
-<script src="/capture.js?v=46"></script>
-<script src="/quotes.js?v=46"></script>
-<script src="/app.js?v=46"></script>
+<script src="/capture.js?v=47"></script>
+<script src="/quotes.js?v=47"></script>
+<script src="/app.js?v=47"></script>
 </body>
 </html>
