@@ -53,9 +53,15 @@ STATIC = {
     '/quotes.js': ('quotes.js', 'application/javascript; charset=utf-8'),
     '/styles.css': ('styles.css', 'text/css; charset=utf-8'),
     '/sw.js': ('sw.js', 'application/javascript; charset=utf-8'),
-    '/manifest.webmanifest': ('manifest.webmanifest', 'application/manifest+json; charset=utf-8'),
     '/icon.svg': ('icon.svg', 'image/svg+xml'),
+    '/icon-192.png': ('icon-192.png', 'image/png'),
+    '/icon-512.png': ('icon-512.png', 'image/png'),
+    '/apple-touch-icon.png': ('apple-touch-icon.png', 'image/png'),
 }
+
+# 从手机主屏打开时走 manifest 的 start_url。平台网关要求带分享码，
+# 直接给 '/' 会吃到「链接不完整」403，所以这个码要写进去。
+DQ_SHARECODE = os.environ.get('DQ_SHARECODE', 'SI4C4EK6BF')
 
 
 def count_users(path):
@@ -1114,6 +1120,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _manifest(self):
+        """把分享码写进 PWA 的 start_url。
+
+        不写的话，从手机主屏点图标走的是 '/'，平台网关直接 403「链接不完整」，
+        「发布成应用」反而变成点开就打不开。
+        """
+        path = os.path.join(ROOT, 'manifest.webmanifest')
+        try:
+            with open(path, encoding='utf-8') as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            data = {'name': '每日四象限', 'short_name': '四象限'}
+        ref = self.headers.get('Referer') or ''
+        m = re.search(r'sharecode=([A-Za-z0-9_-]{4,64})', ref)
+        sc = m.group(1) if m else DQ_SHARECODE
+        data['start_url'] = '/?sharecode=' + urllib.parse.quote(sc) if sc else '/'
+        data['scope'] = '/'
+        body = json.dumps(data, ensure_ascii=False).encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/manifest+json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-cache')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def _static(self, path):
         entry = STATIC.get(path)
         if not entry:
@@ -1135,6 +1166,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
+        if path == '/manifest.webmanifest':
+            self._manifest()
+            return
         if path in STATIC:
             self._static(path)
             return
