@@ -141,6 +141,7 @@
         <span class="save-state" id="saveState"></span>
         <button class="btn small" id="pushEnableBtn">开启手机通知</button>
         <button class="btn small ghost" id="pushTestBtn">测试推送</button>
+        <button class="btn small ghost" id="calQuickBtn">加到日历</button>
         <span class="save-state" id="pushStatus"></span>
       </span>
     </div>
@@ -277,10 +278,13 @@
         <input type="text" id="calUrl" readonly placeholder="正在生成订阅地址…">
         <button class="btn small" id="calCopy">复制</button>
       </div>
+      <p class="cal-actions">
+        <a class="btn small primary" id="calAdd" href="#">一键添加到日历</a>
+        <button class="btn small ghost" id="calRotate">重新生成地址</button>
+      </p>
       <p class="desc" id="calHint" style="margin-top:6px"></p>
       <p class="desc" style="margin-top:6px"><b>iPhone</b>：设置 → 日历 → 账户 → 添加账户 → 其他 → 添加已订阅的日历，把上面那串粘进去。<br><b>安卓</b>：日历 App 里找「订阅日历 / 通过网址添加」；找不到就用浏览器打开上面那串，会下一个 .ics 文件，点开选日历导入。</p>
       <p class="desc" style="margin-top:6px">订阅是定时的，手机上大概每几十分钟同步一次，所以刚加的或刚改的任务可能晚一会儿才出现；但<b>提醒本身是准的</b>，因为它跟着事件一起存进日历了。</p>
-      <p style="margin:8px 0 0"><button class="btn small ghost" id="calRotate">重新生成地址（旧的立即失效）</button></p>
     </div>
     <div class="divider"></div>
     <p class="desc">提醒强度：再重要的事，也可以不响铃。</p>
@@ -377,8 +381,8 @@
 <button id="fabAdd" class="fab" type="button" aria-label="新增任务"
         onclick="window.__openAdd && window.__openAdd()">+</button>
 
-<script src="/capture.js?v=42"></script>
-<script src="/quotes.js?v=42"></script>
-<script src="/app.js?v=42"></script>
+<script src="/capture.js?v=43"></script>
+<script src="/quotes.js?v=43"></script>
+<script src="/app.js?v=43"></script>
 </body>
 </html>

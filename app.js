@@ -663,9 +663,14 @@
   }
   function loadCalendarLink() {
     api('GET', '/api/calendar/link').then(function (r) {
-      $('calUrl').value = calendarUrl(r.path);
+      var url = calendarUrl(r.path);
+      $('calUrl').value = url;
+      // webcal:// 是日历订阅的通用协议：iOS 点它会直接弹「订阅日历」，
+      // 安卓能不能接住看系统注册了没有，接不住就用复制兜底
+      var add = $('calAdd');
+      add.href = url.replace(/^https?:\/\//, 'webcal://');
       $('calHint').textContent = sharecode()
-        ? '长按上面这串也能复制。加进手机的「订阅日历」后就不用再管了。'
+        ? '先试点上面的「一键添加到日历」。它没反应，再用「复制」，去日历 App 的「订阅日历」里粘。'
         : '地址里缺分享码，可能打不开。请从带 ?sharecode= 的链接重新进一次本页，再来复制。';
     }).catch(function (e) { $('calHint').textContent = e.message; });
   }
@@ -942,6 +947,8 @@
     $('appShell').classList.remove('hidden');
     $('adminPanel').classList.toggle('hidden', !isAdmin);
     $('reminderOpenBtn').classList.toggle('hidden', isGuest);
+    // 游客没有服务端账号，拿不到日历订阅地址，这个按钮对他们只会是死的
+    $('calQuickBtn').classList.toggle('hidden', isGuest);
     if (isAdmin) loadSmtpState();
     loadedDate = todayStr();
     rollover(loadedDate);
@@ -1409,6 +1416,21 @@
   $('wxSave').onclick = saveWechat;
   $('wxTest').onclick = testWechat;
   $('calCopy').onclick = copyCalendar;
+  $('calAdd').addEventListener('click', function () {
+    // 系统接住了会切到日历 App（页面进后台）。2.5 秒还停在前台，就是没人接
+    setTimeout(function () {
+      if (!document.hidden) {
+        $('calHint').textContent = '你的日历没接住这个链接。改用「复制」，到日历 App 里找「订阅日历 / 日历源管理」粘贴。';
+      }
+    }, 2500);
+  });
+  $('calQuickBtn').onclick = function () {
+    $('reminderMask').classList.add('show');
+    setTimeout(function () {
+      var el = $('calUrl');
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+    }, 120);
+  };
   $('calRotate').onclick = rotateCalendar;
   $('scSave').onclick = saveServerchan;
   $('scTest').onclick = testServerchan;

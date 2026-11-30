@@ -447,3 +447,6 @@ footer { margin-top: 24px; color: var(--faint); font-size: 12px; text-align: cen
 .cal-row { display: flex; gap: 8px; align-items: center; }
 .cal-row input { flex: 1; min-width: 0; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); }
+
+.cal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; align-items: center; }
+.cal-actions .btn { text-decoration: none; }
