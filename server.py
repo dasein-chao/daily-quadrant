@@ -468,6 +468,7 @@ def send_pushplus(conn, user_id, title, body):
     return ok
 
 
+CN_OFFSET = datetime.timedelta(hours=8)
 SERVERCHAN_DAILY = 5      # Server酱 免费版每天 5 条，超了会被拒，所以自己先拦住
 
 
@@ -805,7 +806,8 @@ def build_ics(state):
     提醒交给手机系统日历自己做：事件和 VALARM 都写进文件，到点由系统弹通知，
     不经过任何推送通道——这才是"上课提醒"那种效果的来源。
     """
-    today = datetime.date.today()
+    # 服务端跑在 UTC，用户在东八区。用东八区算"今天"，否则凌晨 0–8 点会差一天
+    today = (datetime.datetime.utcnow() + CN_OFFSET).date()
     lines = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',
@@ -816,15 +818,6 @@ def build_ics(state):
         'X-WR-TIMEZONE:Asia/Shanghai',
         'REFRESH-INTERVAL;VALUE=DURATION:PT30M',
         'X-PUBLISHED-TTL:PT30M',
-        'BEGIN:VTIMEZONE',
-        'TZID:Asia/Shanghai',
-        'BEGIN:STANDARD',
-        'DTSTART:19700101T000000',
-        'TZOFFSETFROM:+0800',
-        'TZOFFSETTO:+0800',
-        'TZNAME:CST',
-        'END:STANDARD',
-        'END:VTIMEZONE',
     ]
     stamp = datetime.datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')
 
@@ -859,8 +852,10 @@ def build_ics(state):
         raw_time = str(task.get('time') or '').strip()
         if re.match(r'^\d{1,2}:\d{2}$', raw_time):
             hh, mm = [int(x) for x in raw_time.split(':')]
-            start = datetime.datetime.combine(due, datetime.time(hh, mm))
-            lines.append('DTSTART;TZID=Asia/Shanghai:%s' % start.strftime('%Y%m%dT%H%M%S'))
+            start = datetime.datetime.combine(due, datetime.time(hh, mm)) - CN_OFFSET
+            # 用 UTC 时间（带 Z）而不是 TZID：国产日历对 VTIMEZONE 支持参差，
+            # 认不出来就会整体差 8 小时。东八区换算好再写死，到手机自动显示本地时间
+            lines.append('DTSTART:%sZ' % start.strftime('%Y%m%dT%H%M%S'))
             lines.append('SUMMARY:%s' % title)
             lines.append('DESCRIPTION:%s' % desc)
             # 提前量与网页里那套算法一致：难度打底、重要度加权
@@ -871,8 +866,8 @@ def build_ics(state):
             lines.append('END:VALARM')
         else:
             # 没有钟点的，当天早上 9 点提醒一次
-            start = datetime.datetime.combine(due, datetime.time(9, 0))
-            lines.append('DTSTART;TZID=Asia/Shanghai:%s' % start.strftime('%Y%m%dT%H%M%S'))
+            start = datetime.datetime.combine(due, datetime.time(9, 0)) - CN_OFFSET
+            lines.append('DTSTART:%sZ' % start.strftime('%Y%m%dT%H%M%S'))
             lines.append('SUMMARY:%s' % title)
             lines.append('DESCRIPTION:%s' % desc)
             lines.append('BEGIN:VALARM')

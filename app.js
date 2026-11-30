@@ -1416,7 +1416,13 @@
   $('wxSave').onclick = saveWechat;
   $('wxTest').onclick = testWechat;
   $('calCopy').onclick = copyCalendar;
-  $('calAdd').addEventListener('click', function () {
+  $('calAdd').addEventListener('click', function (e) {
+    // 地址还没生成时 href 是 #，点了会跳回页首，先拦住
+    if (!this.getAttribute('href') || this.getAttribute('href') === '#') {
+      e.preventDefault();
+      $('calHint').textContent = '订阅地址还在生成，等一秒再点。';
+      return;
+    }
     // 系统接住了会切到日历 App（页面进后台）。2.5 秒还停在前台，就是没人接
     setTimeout(function () {
       if (!document.hidden) {
