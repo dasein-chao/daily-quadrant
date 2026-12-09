@@ -118,6 +118,8 @@
     </div>
   </section>
 
+  <div id="dragToast" class="drag-toast hidden"></div>
+
   <div class="notice">提醒强度、手机通知、邮箱设置 → 点右上「更多（提醒·账号·导出）」里的「提醒设置」，里面有一步步的教程。数据记得定期「导出」备份。</div>
 
   <div class="guest-upgrade hidden" id="guestUpgrade">
@@ -125,9 +127,17 @@
     <button class="btn small primary" id="guestRegisterBtn">注册长期用</button>
   </div>
 
-  <section class="panel focus" id="focusPanel">
+  <section class="panel focus" id="focusPanel" data-drop="today">
     <div class="panel-title"><h2>先这三件</h2><span class="hint" id="focusHint"></span></div>
     <div id="focusList"></div>
+  </section>
+
+  <section class="panel week" id="weekPanel">
+    <div class="panel-title">
+      <h2>这一周</h2>
+      <span class="hint">按住任务拖到某天 · 左右滑看全周</span>
+    </div>
+    <div class="week-strip" id="weekStrip"></div>
   </section>
 
   <section class="panel quick-clear hidden" id="quickPanel">
@@ -409,6 +419,6 @@
 
 <script src="/capture.js?v=50"></script>
 <script src="/quotes.js?v=50"></script>
-<script src="/app.js?v=53"></script>
+<script src="/app.js?v=54"></script>
 </body>
 </html>

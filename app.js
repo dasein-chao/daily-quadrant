@@ -115,6 +115,10 @@
     if (!Array.isArray(out.reminders)) out.reminders = [];
     if (!out.pendingReview || !Array.isArray(out.pendingReview.taskIds)) out.pendingReview = null;
     if (!out.lastOpenDate) out.lastOpenDate = todayStr();
+    // 手动拖进「今天」的那几件。只在指定当天有效，隔天自动失效，不留残影
+    if (!out.todayPick || typeof out.todayPick !== 'object' || !Array.isArray(out.todayPick.ids)) {
+      out.todayPick = { date: '', ids: [] };
+    }
     out.tasks.forEach(function (t) {
       if (!Array.isArray(t.history)) t.history = [];
       var q = +t.quadrant;
@@ -232,6 +236,18 @@
     return true;
   }
   function pickThree(today) {
+    // 你亲手拖进来的先占位，剩下空位才让系统自动挑
+    var ids = (state.todayPick && state.todayPick.date === today) ? state.todayPick.ids : [];
+    var manual = [];
+    ids.forEach(function (id) {
+      var t = findTask(id);
+      if (t && t.status !== 'done' && manual.indexOf(t) < 0) manual.push(t);
+    });
+    var rest = pickThreeAuto(today).filter(function (t) { return manual.indexOf(t) < 0; });
+    return manual.concat(rest).slice(0, 3);
+  }
+
+  function pickThreeAuto(today) {
     // 举手之劳的事进「顺手清掉」，不占今天三件的名额
     var list = activeTasks().filter(function (t) { return !isQuickTask(t); });
     function score(t) {
@@ -367,16 +383,22 @@
   }
   function renderFocus(today) {
     var three = pickThree(today);
-    $('focusHint').textContent = three.length ? '从 ' + activeTasks().length + ' 件里挑的，先对付这些' : '今天没有非做不可的';
+    var manualIds = (state.todayPick && state.todayPick.date === today) ? state.todayPick.ids : [];
+    var used = three.filter(function (t) { return manualIds.indexOf(t.id) >= 0; }).length;
     if (!three.length) {
+      $('focusHint').textContent = '今天没有非做不可的';
       $('focusList').innerHTML = '<div class="empty">今天没事。这种日子不多，享受一下。想起来了点右上角说一句。</div>';
       return;
     }
+    $('focusHint').textContent = used
+      ? '其中 ' + used + ' 件是你自己拖进来的'
+      : '从 ' + activeTasks().length + ' 件里挑的，先对付这些';
     $('focusList').innerHTML = three.map(function (t, i) {
+      var mine = manualIds.indexOf(t.id) >= 0;
       return '<div class="focus-item">' +
         '<div class="focus-num">' + (i + 1) + '</div>' +
         '<div class="focus-body"><div class="focus-title">' + esc(t.title) + '</div>' +
-        '<div class="focus-why">' + esc(reasonFor(t, today)) + '</div></div>' +
+        '<div class="focus-why">' + (mine ? '你拖进来的 · ' : '') + esc(reasonFor(t, today)) + '</div></div>' +
         '<button class="btn small primary" data-act="done" data-id="' + esc(t.id) + '">做完了</button>' +
         '</div>';
     }).join('');
@@ -393,6 +415,41 @@
         '<button class="btn small primary" data-act="done" data-id="' + esc(t.id) + '">做完了</button>' +
         '</div>';
     }).join('');
+  }
+
+  // 一周横条：只看「哪天要交什么」，不做第二个待办列表
+  var weekScrolledFor = null;
+  function renderWeek(today) {
+    var d = parseDate(today) || new Date();
+    var dow = d.getDay();
+    var monday = shiftDay(today, dow === 0 ? -6 : 1 - dow);
+    var names = '一二三四五六日';
+    var html = '';
+    for (var i = 0; i < 7; i++) {
+      var day = shiftDay(monday, i);
+      var dd = parseDate(day) || d;
+      var items = activeTasks().filter(function (t) { return t.deadline === day; });
+      items.sort(function (a, b) { return String(a.time || '99:99').localeCompare(String(b.time || '99:99')); });
+      html += '<div class="week-day' + (day === today ? ' today' : '') + '" data-drop="day" data-day="' + day + '">';
+      html += '<div class="wd-top"><span class="wd-num">' + dd.getDate() + '</span><span>' + names.charAt(i) + '</span></div>';
+      if (items.length) {
+        items.slice(0, 2).forEach(function (t) {
+          html += '<div class="wd-item">' + esc(t.title) + '</div>';
+        });
+        if (items.length > 2) html += '<div class="wd-more">还有 ' + (items.length - 2) + ' 件</div>';
+      } else {
+        html += '<div class="wd-empty">空</div>';
+      }
+      html += '</div>';
+    }
+    $('weekStrip').innerHTML = html;
+    // 手机上七列放不下，把「今天」先摆到中间；只滚一次，别跟用户抢着滑
+    var strip = $('weekStrip');
+    var tEl = strip.querySelector('.week-day.today');
+    if (tEl && weekScrolledFor !== today && strip.scrollWidth > strip.clientWidth + 4) {
+      weekScrolledFor = today;
+      strip.scrollLeft = tEl.offsetLeft - (strip.clientWidth - tEl.offsetWidth) / 2;
+    }
   }
 
   // 每日一句：同一天看到的是同一条，点「换一句」往后翻，翻到哪儿当天记住
@@ -468,6 +525,7 @@
 
     renderFocus(today);
     renderQuick();
+    renderWeek(today);
 
     var rem = state.reminders.filter(function (r) { return r.date === today; });
     $('reminderCount').textContent = rem.length ? '(' + rem.length + ')' : '';
@@ -480,7 +538,7 @@
     var html = '';
     for (var q = 9; q >= 1; q--) {
       var items = activeTasks().filter(function (t) { return t.quadrant === q; });
-      html += '<section class="panel quad q' + q + '">';
+      html += '<section class="panel quad q' + q + '" data-drop="quad" data-q="' + q + '">';
       html += '<h2><span class="dot"></span>' + QUADS[q].name + '<span class="badge">' + items.length + '</span></h2>';
       html += '<div class="sub">' + QUADS[q].sub + '</div>';
       html += '<div class="tasks">';
@@ -506,7 +564,7 @@
           }
           if ((t.carryCount || 0) > 0) badges += '<span class="badge amber">顺延 ' + t.carryCount + ' 次</span>';
           if (t.status === 'partial') badges += '<span class="badge blue">部分完成</span>';
-          html += '<article class="' + cls + '" id="task-' + esc(t.id) + '">';
+          html += '<article class="' + cls + '" id="task-' + esc(t.id) + '" data-id="' + esc(t.id) + '">';
           html += '<div class="task-title">' + esc(t.title) + '</div>';
           if (t.note) html += '<div class="task-meta">' + esc(t.note) + '</div>';
           html += '<div class="task-meta">' + badges + '</div>';
@@ -537,6 +595,223 @@
   }
 
   function refresh() { rebuildReminders(); render(); persist(); }
+
+  // ---------------- 长按拖动 ----------------
+  // 手机：按住 380ms 起拖；鼠标：移动 6px 起拖。移动超过 10px 视为滚动，不起拖。
+  var dragState = null;
+  var suppressClickUntil = 0;
+  var LONG_PRESS = 380;
+
+  function dragBlocked(el) {
+    return !!(el.closest && el.closest('select, input, textarea, button, a, label'));
+  }
+
+  function snapshotTask(t) {
+    return { quadrant: t.quadrant, deadline: t.deadline || '', time: t.time || '' };
+  }
+
+  function startDrag(card, x, y) {
+    var t = findTask(card.getAttribute('data-id'));
+    if (!t) return;
+    var rect = card.getBoundingClientRect();
+    var ghost = document.createElement('div');
+    ghost.className = 'drag-ghost';
+    ghost.style.width = Math.min(rect.width, 250) + 'px';
+    ghost.innerHTML = '<div class="dg-title">' + esc(t.title) + '</div>' +
+      '<div class="dg-sub">拖到格子或象限里，松手生效</div>';
+    document.body.appendChild(ghost);
+    card.classList.add('dragging');
+    document.body.classList.add('dragging-user');
+    dragState = {
+      task: t, card: card, ghost: ghost, target: null,
+      dx: x - rect.left, dy: y - rect.top, lastX: x, lastY: y, orig: snapshotTask(t)
+    };
+    moveGhost(x, y);
+    document.addEventListener('touchmove', stopScroll, { passive: false });
+    // 手机屏幕装不下九个象限，拖到边缘要自己滚，不然够不到目标
+    requestAnimationFrame(dragLoop);
+  }
+
+  function autoScroll(y) {
+    var edge = 70;
+    var h = window.innerHeight;
+    var dy = 0;
+    if (y < edge) dy = -(edge - y) * 0.35;
+    else if (y > h - edge) dy = (y - (h - edge)) * 0.35;
+    if (!dy) return false;
+    window.scrollBy(0, Math.round(dy));
+    return true;
+  }
+
+  function dragLoop() {
+    if (!dragState) return;
+    if (autoScroll(dragState.lastY)) {
+      var under = document.elementFromPoint(dragState.lastX, dragState.lastY);
+      highlightDrop(under && under.closest ? under.closest('[data-drop]') : null);
+      moveGhost(dragState.lastX, dragState.lastY);
+    }
+    requestAnimationFrame(dragLoop);
+  }
+
+  function moveGhost(x, y) {
+    if (!dragState) return;
+    dragState.lastX = x;
+    dragState.lastY = y;
+    dragState.ghost.style.left = (x - dragState.dx) + 'px';
+    dragState.ghost.style.top = (y - dragState.dy) + 'px';
+  }
+
+  function stopScroll(e) { if (dragState) e.preventDefault(); }
+
+  function highlightDrop(el) {
+    if (!dragState) return;
+    if (dragState.target === el) return;
+    clearHighlight();
+    if (el) { el.classList.add('drop-over'); dragState.target = el; }
+  }
+
+  function clearHighlight() {
+    Array.prototype.slice.call(document.querySelectorAll('.drop-over')).forEach(function (n) {
+      n.classList.remove('drop-over');
+    });
+    if (dragState) dragState.target = null;
+  }
+
+  function pinToday(t, today) {
+    if (!state.todayPick || state.todayPick.date !== today) state.todayPick = { date: today, ids: [] };
+    var ids = state.todayPick.ids.filter(function (x) { return x !== t.id; });
+    ids.unshift(t.id);
+    state.todayPick.ids = ids.slice(0, 3);
+  }
+
+  function restoreTask(t, orig) {
+    t.quadrant = orig.quadrant;
+    t.deadline = orig.deadline;
+    t.time = orig.time;
+    refresh();
+  }
+
+  function showDragToast(text, undo) {
+    var el = $('dragToast');
+    if (!el) return;
+    el.innerHTML = '<span>' + esc(text) + '</span>';
+    if (undo) {
+      var b = document.createElement('button');
+      b.className = 'btn small ghost';
+      b.textContent = '撤销';
+      b.onclick = function () { undo(); el.classList.add('hidden'); };
+      el.appendChild(b);
+    }
+    el.classList.remove('hidden');
+    clearTimeout(showDragToast.timer);
+    showDragToast.timer = setTimeout(function () { el.classList.add('hidden'); }, 5000);
+  }
+
+  function endDrag(x, y, cancelled) {
+    if (!dragState) return;
+    var st = dragState;
+    st.ghost.parentNode && st.ghost.parentNode.removeChild(st.ghost);
+    st.card.classList.remove('dragging');
+    document.body.classList.remove('dragging-user');
+    clearHighlight();
+    document.removeEventListener('touchmove', stopScroll);
+    dragState = null;
+    // 松手那一刻如果正落在按钮上，别让它顺手被点一下
+    suppressClickUntil = Date.now() + 400;
+    if (cancelled) return;
+    var under = document.elementFromPoint(x, y);
+    var target = under && under.closest ? under.closest('[data-drop]') : null;
+    if (!target) return;
+    var t = st.task;
+    var kind = target.getAttribute('data-drop');
+    if (kind === 'quad') {
+      var q = +target.getAttribute('data-q');
+      if (q && q !== t.quadrant) {
+        t.quadrant = q;
+        refresh();
+        showDragToast('移到「' + QUADS[q].name + '」了', function () { restoreTask(t, st.orig); });
+      }
+    } else if (kind === 'day') {
+      var day = target.getAttribute('data-day');
+      if (day && day !== t.deadline) {
+        t.deadline = day;
+        refresh();
+        showDragToast('改到 ' + day.slice(5, 7) + ' 月 ' + day.slice(8, 10) + ' 日了',
+          function () { restoreTask(t, st.orig); });
+      }
+    } else if (kind === 'today') {
+      pinToday(t, todayStr());
+      refresh();
+      showDragToast('放进今天的三件了', null);
+    }
+  }
+
+  function initDrag() {
+    document.addEventListener('pointerdown', function (e) {
+      if (dragState) return;
+      if (typeof e.button === 'number' && e.button > 0) return;
+      var card = e.target.closest ? e.target.closest('.task') : null;
+      if (!card || dragBlocked(e.target)) return;
+      var startX = e.clientX, startY = e.clientY;
+      var isMouse = e.pointerType === 'mouse';
+      var timer = null, active = false, dead = false;
+
+      function cleanup() {
+        clearTimeout(timer);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', onUp);
+        document.removeEventListener('pointercancel', onCancel);
+      }
+
+      function begin() {
+        if (active || dead || dragState) return;
+        active = true;
+        clearTimeout(timer);
+        startDrag(card, startX, startY);
+      }
+
+      function onMove(ev) {
+        if (dead) return;
+        if (!active) {
+          var dist = Math.abs(ev.clientX - startX) + Math.abs(ev.clientY - startY);
+          if (isMouse) { if (dist > 6) begin(); }
+          else if (dist > 10) { dead = true; cleanup(); }
+          return;
+        }
+        ev.preventDefault();
+        moveGhost(ev.clientX, ev.clientY);
+        var under = document.elementFromPoint(ev.clientX, ev.clientY);
+        highlightDrop(under && under.closest ? under.closest('[data-drop]') : null);
+      }
+
+      function onUp(ev) {
+        if (active) endDrag(ev.clientX, ev.clientY, false);
+        cleanup();
+      }
+
+      function onCancel() {
+        if (active) endDrag(0, 0, true);
+        cleanup();
+      }
+
+      document.addEventListener('pointermove', onMove, { passive: false });
+      document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', onCancel);
+      if (!isMouse) timer = setTimeout(begin, LONG_PRESS);
+    }, { passive: true });
+
+    // 长按时系统会弹菜单，拖拽期间一律拦下
+    document.addEventListener('contextmenu', function (e) {
+      if (dragState) e.preventDefault();
+    });
+
+    document.addEventListener('click', function (e) {
+      if (Date.now() < suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }, true);
+  }
 
   // 临近截止主动推送
   var pushKey = null;
@@ -1621,6 +1896,8 @@
       if (state.pendingReview && state.pendingReview.taskIds.length) openReview();
     }
   }, 60000);
+
+  initDrag();
 
   api('GET', '/api/me').then(function (r) {
     if (r.authenticated) start(r.username, r.isAdmin);
