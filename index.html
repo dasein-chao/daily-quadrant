@@ -120,6 +120,19 @@
 
   <div id="dragToast" class="drag-toast hidden"></div>
 
+  <div id="diaryMask" class="hidden">
+    <div class="diary-panel" role="dialog" aria-label="回头看">
+      <div class="diary-head">
+        <div>
+          <h2>回头看</h2>
+          <div class="diary-sub" id="diarySub"></div>
+        </div>
+        <button class="btn small ghost" id="diaryClose">关闭</button>
+      </div>
+      <div class="diary-body" id="diaryBody"></div>
+    </div>
+  </div>
+
   <div class="notice">提醒强度、手机通知、邮箱设置 → 点右上「更多（提醒·账号·导出）」里的「提醒设置」，里面有一步步的教程。数据记得定期「导出」备份。</div>
 
   <div class="guest-upgrade hidden" id="guestUpgrade">
@@ -183,7 +196,10 @@
 
   <div class="bottom">
     <section class="panel done-list">
-      <div class="panel-title"><h2>今日已完成</h2><span class="hint" id="doneCount"></span></div>
+      <div class="panel-title">
+        <h2>今日已完成 <span class="hint" id="doneCount"></span></h2>
+        <button class="btn small ghost" id="diaryBtn">往回看</button>
+      </div>
       <div id="doneList"></div>
     </section>
     <section class="panel rules">
@@ -419,6 +435,6 @@
 
 <script src="/capture.js?v=50"></script>
 <script src="/quotes.js?v=50"></script>
-<script src="/app.js?v=54"></script>
+<script src="/app.js?v=55"></script>
 </body>
 </html>

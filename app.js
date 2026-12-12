@@ -119,6 +119,22 @@
     if (!out.todayPick || typeof out.todayPick !== 'object' || !Array.isArray(out.todayPick.ids)) {
       out.todayPick = { date: '', ids: [] };
     }
+    // 记忆库：追加式流水。任务删了，这里还留着，日记才靠得住
+    if (!Array.isArray(out.journal)) out.journal = [];
+    if (!out.journalMigrated) {
+      out.tasks.forEach(function (t) {
+        if (t.createdDate) {
+          out.journal.push({ at: t.createdDate, type: 'add', id: t.id, title: String(t.title || '').slice(0, 120), old: 1 });
+        }
+        (t.history || []).forEach(function (h) {
+          if (h.status === 'done') {
+            out.journal.push({ at: h.date, type: 'done', id: t.id, title: String(t.title || '').slice(0, 120), old: 1 });
+          }
+        });
+      });
+      out.journal.sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); });
+      out.journalMigrated = 1;
+    }
     out.tasks.forEach(function (t) {
       if (!Array.isArray(t.history)) t.history = [];
       var q = +t.quadrant;
@@ -138,6 +154,24 @@
 
   function activeTasks() { return state.tasks.filter(function (t) { return t.status !== 'done'; }); }
   function findTask(id) { return state.tasks.filter(function (t) { return t.id === id; })[0]; }
+
+  // 记忆库一条流水。只追加，不回头改；任务删了也留着
+  var JOURNAL_MAX = 3000;
+  function logEvent(type, task, extra) {
+    if (!state || !task) return;
+    if (!Array.isArray(state.journal)) state.journal = [];
+    var rec = {
+      at: todayStr(), ts: new Date().toISOString(),
+      type: type, id: task.id, title: String(task.title || '').slice(0, 120)
+    };
+    if (extra) {
+      for (var k in extra) {
+        if (Object.prototype.hasOwnProperty.call(extra, k)) rec[k] = extra[k];
+      }
+    }
+    state.journal.push(rec);
+    if (state.journal.length > JOURNAL_MAX) state.journal = state.journal.slice(-JOURNAL_MAX);
+  }
   function setHistory(t, date, status) {
     var hit = t.history.filter(function (h) { return h.date === date; })[0];
     if (hit) hit.status = status;
@@ -156,6 +190,7 @@
       setHistory(t, prev, t.status);
       t.carryCount = (t.carryCount || 0) + gap;
       t.lastCarryDate = today;
+      logEvent('carry', t, { from: prev, gap: gap });
       if (t.deadline && diffDays(t.deadline, today) > 0) t.quadrant = 9;
     });
     state.pendingReview = { date: prev, gap: gap, taskIds: ids };
@@ -452,6 +487,108 @@
     }
   }
 
+  // ---------- 回头看：把记忆库按天摊开 ----------
+  function uniqBy(arr) {
+    var seen = {}, out = [];
+    arr.forEach(function (x) {
+      if (!seen[x.id]) { seen[x.id] = 1; out.push(x); }
+    });
+    return out;
+  }
+
+  function journalByDay(limit) {
+    var list = state.journal || [];
+    var map = {}, order = [];
+    list.forEach(function (e, i) {
+      var d = e.at;
+      if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+      if (!map[d]) { map[d] = { date: d, add: [], done: [], carry: [], drop: [], undo: [] }; order.push(d); }
+      var b = map[d];
+      var rec = { i: i, id: e.id, title: e.title || '', days: e.days || 0 };
+      if (e.type === 'add') b.add.push(rec);
+      else if (e.type === 'done') b.done.push(rec);
+      else if (e.type === 'undo') b.undo.push(rec);
+      else if (e.type === 'carry') b.carry.push(rec);
+      else if (e.type === 'drop') b.drop.push(rec);
+    });
+    order.sort().reverse();
+    return order.slice(0, limit).map(function (d) {
+      var b = map[d];
+      // 同一天勾了又撤销：不算清掉
+      b.done = b.done.filter(function (dn) {
+        return !b.undo.some(function (u) { return u.id === dn.id && u.i > dn.i; });
+      });
+      // 已经清掉的，不再算「还在拖」
+      b.carry = b.carry.filter(function (c) {
+        return !b.done.some(function (dn) { return dn.id === c.id; });
+      });
+      b.done = uniqBy(b.done);
+      b.add = uniqBy(b.add);
+      b.carry = uniqBy(b.carry);
+      b.drop = uniqBy(b.drop);
+      return b;
+    });
+  }
+
+  var WEEK_WORD = '日一二三四五六';
+  function cnDay(date) {
+    var dt = parseDate(date);
+    if (!dt) return date;
+    return (dt.getMonth() + 1) + ' 月 ' + dt.getDate() + ' 日 周' + WEEK_WORD.charAt(dt.getDay());
+  }
+
+  function diaryNames(arr, withDays) {
+    var shown = arr.slice(0, 4).map(function (e) {
+      var s = esc(e.title);
+      if (withDays && e.days > 1) s += '（' + e.days + ' 天）';
+      return s;
+    }).join('、');
+    return arr.length > 4 ? shown + ' 等 ' + arr.length + ' 件' : shown;
+  }
+
+  // 一句话是照着当天数据说的，不是固定文案轮播
+  function diaryLine(b) {
+    var done = b.done.length, add = b.add.length, carry = b.carry.length;
+    var longest = b.done.slice().sort(function (x, y) { return y.days - x.days; })[0];
+    if (longest && longest.days >= 3) return '拖了 ' + longest.days + ' 天的「' + longest.title + '」，今天收尾了。';
+    if (done >= 3 && add <= 1) return '清得比进得快，这天没白过。';
+    if (!done && !add && carry) return '一件没动。它们还在，明天也还在。';
+    if (!done && add) return '只进不出，也是常有的事。';
+    if (done && carry) return '清了一些，也留了一些。';
+    if (done) return '清掉了。';
+    if (b.drop.length) return '放掉了一件。放弃也是整理。';
+    return '';
+  }
+
+  function diaryCard(b) {
+    var rows = [];
+    if (b.done.length) rows.push('<div class="diary-line"><span class="diary-k">清掉</span>' + diaryNames(b.done, true) + '</div>');
+    if (b.add.length) rows.push('<div class="diary-line"><span class="diary-k">进来</span>' + diaryNames(b.add, false) + '</div>');
+    if (b.carry.length) rows.push('<div class="diary-line"><span class="diary-k">还在拖</span>' + diaryNames(b.carry, false) + '</div>');
+    if (b.drop.length) rows.push('<div class="diary-line"><span class="diary-k">放掉</span>' + diaryNames(b.drop, false) + '</div>');
+    var line = diaryLine(b);
+    return '<div class="diary-day">' +
+      '<div class="diary-date"><b>' + cnDay(b.date) + '</b></div>' +
+      (rows.length ? rows.join('') : '<div class="diary-line diary-quiet">这天没留下什么。</div>') +
+      (line ? '<div class="diary-note">' + line + '</div>' : '') +
+      '</div>';
+  }
+
+  function openDiary() {
+    var days = journalByDay(60);
+    var add = 0, done = 0;
+    days.forEach(function (b) { add += b.add.length; done += b.done.length; });
+    $('diarySub').textContent = days.length
+      ? '最近 ' + days.length + ' 天：进来 ' + add + ' 件，清掉 ' + done + ' 件'
+      : '还没有记录';
+    $('diaryBody').innerHTML = days.length
+      ? days.map(diaryCard).join('')
+      : '<div class="empty">这里还空着。勾掉一件，它就会记在这儿。</div>';
+    $('diaryMask').classList.remove('hidden');
+  }
+
+  function closeDiary() { $('diaryMask').classList.add('hidden'); }
+
   // 每日一句：同一天看到的是同一条，点「换一句」往后翻，翻到哪儿当天记住
   var QUOTE_KEY = 'dq_quote_idx';
   // 长句缩字号，免得一条占掉半屏；短句可以放松一点
@@ -591,7 +728,7 @@
     $('doneList').innerHTML = done.length ? done.map(function (t) {
       return '<div class="done-item"><span class="task-title done">' + esc(t.title) + '</span>' +
         '<button class="btn small ghost" data-act="undo" data-id="' + esc(t.id) + '">撤销</button></div>';
-    }).join('') : '<div class="empty">今天还没做成什么。什么都不想做，就在床上懒着。</div>';
+    }).join('') : '<div class="empty">今天还没做成什么。什么都不想做，就在床上懒着。以前的日子在「往回看」里。</div>';
   }
 
   function refresh() { rebuildReminders(); render(); persist(); }
@@ -727,14 +864,18 @@
     if (kind === 'quad') {
       var q = +target.getAttribute('data-q');
       if (q && q !== t.quadrant) {
+        var qWas = t.quadrant;
         t.quadrant = q;
+        logEvent('move', t, { field: 'quad', from: qWas, to: q, drag: 1 });
         refresh();
         showDragToast('移到「' + QUADS[q].name + '」了', function () { restoreTask(t, st.orig); });
       }
     } else if (kind === 'day') {
       var day = target.getAttribute('data-day');
       if (day && day !== t.deadline) {
+        var dWas = t.deadline || '';
         t.deadline = day;
+        logEvent('move', t, { field: 'deadline', from: dWas, to: day, drag: 1 });
         refresh();
         showDragToast('改到 ' + day.slice(5, 7) + ' 月 ' + day.slice(8, 10) + ' 日了',
           function () { restoreTask(t, st.orig); });
@@ -1540,6 +1681,7 @@
       carryCount: 0, lastCarryDate: null, history: [], doneDate: null,
       why: { impact: draft.impact, urgency: draft.urgency, effort: draft.effort }
     });
+    logEvent('add', state.tasks[state.tasks.length - 1]);
     closeAdd();
     refresh();
   };
@@ -1570,15 +1712,19 @@
       t.statusDate = todayStr();
       t.doneDate = done ? todayStr() : null;
       setHistory(t, todayStr(), t.status);
+      var dragged = t.createdDate ? diffDays(t.createdDate, todayStr()) : 0;
+      logEvent(done ? 'done' : 'undo', t, done ? { days: dragged } : null);
       if (state.pendingReview) state.pendingReview.taskIds = state.pendingReview.taskIds.filter(function (x) { return x !== id; });
       refresh();
     } else if (act === 'partial') {
       t.status = t.status === 'partial' ? 'pending' : 'partial';
       t.statusDate = todayStr();
       setHistory(t, todayStr(), t.status);
+      logEvent('partial', t);
       refresh();
     } else if (act === 'del') {
       if (!confirm('确认删除「' + t.title + '」？删除后无法恢复。')) return;
+      logEvent('drop', t);
       state.tasks = state.tasks.filter(function (x) { return x.id !== id; });
       refresh();
     }
@@ -1589,10 +1735,17 @@
     if (!id || !act) return;
     var t = findTask(id);
     if (!t) return;
-    if (act === 'quad') { t.quadrant = +e.target.value; refresh(); }
+    if (act === 'quad') {
+      var qFrom = t.quadrant;
+      t.quadrant = +e.target.value;
+      if (qFrom !== t.quadrant) logEvent('move', t, { field: 'quad', from: qFrom, to: t.quadrant });
+      refresh();
+    }
     if (act === 'deadline') {
       if (!e.target.value) { alert('截止日期不能为空。想取消请删除任务。'); render(); return; }
+      var dFrom = t.deadline || '';
       t.deadline = e.target.value;
+      if (dFrom !== t.deadline) logEvent('move', t, { field: 'deadline', from: dFrom, to: t.deadline });
       if (diffDays(t.deadline, todayStr()) > 0) t.quadrant = 9;
       refresh();
     }
@@ -1896,6 +2049,12 @@
       if (state.pendingReview && state.pendingReview.taskIds.length) openReview();
     }
   }, 60000);
+
+  $('diaryBtn').onclick = openDiary;
+  $('diaryClose').onclick = closeDiary;
+  $('diaryMask').addEventListener('click', function (e) {
+    if (e.target === $('diaryMask')) closeDiary();
+  });
 
   initDrag();
 

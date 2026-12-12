@@ -492,3 +492,24 @@ body.dragging-user { user-select: none; -webkit-user-select: none; }
   .week-strip { display: flex; overflow-x: auto; gap: 8px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
   .week-day { flex: 0 0 76px; }
 }
+
+/* 回头看：按天一张卡，读完就过 */
+#diaryMask { position: fixed; inset: 0; z-index: 9997; background: rgba(16,24,40,.45);
+  display: flex; align-items: flex-end; justify-content: center; }
+#diaryMask.hidden { display: none; }
+.diary-panel { width: 100%; max-width: 720px; max-height: 88vh; background: var(--card, #fff);
+  border-radius: 18px 18px 0 0; display: flex; flex-direction: column; }
+.diary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 18px 18px 12px; border-bottom: 1px solid var(--line); }
+.diary-head h2 { margin: 0; font-size: 17px; }
+.diary-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.diary-body { padding: 8px 18px 26px; overflow-y: auto; }
+.diary-day { padding: 14px 0 15px; border-bottom: 1px dashed var(--line-soft); }
+.diary-day:last-child { border-bottom: 0; }
+.diary-date { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.diary-date b { font-size: 14px; }
+.diary-date span { font-size: 12px; color: var(--muted); }
+.diary-line { font-size: 13px; line-height: 1.75; color: var(--text); margin-top: 4px; }
+.diary-k { color: var(--faint); margin-right: 6px; }
+.diary-note { font-size: 12px; color: var(--muted); margin-top: 7px; line-height: 1.6; }
+.diary-quiet { font-size: 12px; color: var(--faint); }
