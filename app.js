@@ -152,7 +152,10 @@
     return out;
   }
 
-  function activeTasks() { return state.tasks.filter(function (t) { return t.status !== 'done'; }); }
+  // 「还在桌上」的任务：没做完、也没被放弃
+  // dropped 是主动承认「不做了」，它离开待办，但记录留在日记里
+  function isLive(t) { return t.status !== 'done' && t.status !== 'dropped'; }
+  function activeTasks() { return state.tasks.filter(isLive); }
   function findTask(id) { return state.tasks.filter(function (t) { return t.id === id; })[0]; }
 
   // 记忆库一条流水。只追加，不回头改；任务删了也留着
@@ -504,7 +507,7 @@
       if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
       if (!map[d]) { map[d] = { date: d, add: [], done: [], carry: [], drop: [], undo: [] }; order.push(d); }
       var b = map[d];
-      var rec = { i: i, id: e.id, title: e.title || '', days: e.days || 0 };
+      var rec = { i: i, id: e.id, title: e.title || '', days: e.days || 0, reason: e.reason || '', trash: !!e.trash };
       if (e.type === 'add') b.add.push(rec);
       else if (e.type === 'done') b.done.push(rec);
       else if (e.type === 'undo') b.undo.push(rec);
@@ -565,7 +568,20 @@
     if (b.done.length) rows.push('<div class="diary-line"><span class="diary-k">清掉</span>' + diaryNames(b.done, true) + '</div>');
     if (b.add.length) rows.push('<div class="diary-line"><span class="diary-k">进来</span>' + diaryNames(b.add, false) + '</div>');
     if (b.carry.length) rows.push('<div class="diary-line"><span class="diary-k">还在拖</span>' + diaryNames(b.carry, false) + '</div>');
-    if (b.drop.length) rows.push('<div class="diary-line"><span class="diary-k">放掉</span>' + diaryNames(b.drop, false) + '</div>');
+    if (b.drop.length) {
+      var drops = b.drop.filter(function (e) { return !e.trash; });
+      var trash = b.drop.filter(function (e) { return e.trash; });
+      if (drops.length) rows.push('<div class="diary-line"><span class="diary-k">放下</span>' + drops.map(function (e) {
+        var alive = findTask(e.id);
+        var s = '<span class="drop-row"><b>' + esc(e.title) + '</b>';
+        if (e.reason) s += '<span class="drop-why">' + esc(e.reason) + '</span>';
+        if (alive && alive.status === 'dropped') {
+          s += '<button class="btn small ghost" data-act="resurrect" data-id="' + esc(e.id) + '">捡回来</button>';
+        }
+        return s + '</span>';
+      }).join('') + '</div>');
+      if (trash.length) rows.push('<div class="diary-line"><span class="diary-k">删掉</span>' + diaryNames(trash, false) + '</div>');
+    }
     var line = diaryLine(b);
     return '<div class="diary-day">' +
       '<div class="diary-date"><b>' + cnDay(b.date) + '</b></div>' +
@@ -576,10 +592,14 @@
 
   function openDiary() {
     var days = journalByDay(60);
-    var add = 0, done = 0;
-    days.forEach(function (b) { add += b.add.length; done += b.done.length; });
+    var add = 0, done = 0, drop = 0;
+    days.forEach(function (b) {
+      add += b.add.length;
+      done += b.done.length;
+      drop += b.drop.filter(function (e) { return !e.trash; }).length;
+    });
     $('diarySub').textContent = days.length
-      ? '最近 ' + days.length + ' 天：进来 ' + add + ' 件，清掉 ' + done + ' 件'
+      ? '最近 ' + days.length + ' 天：进来 ' + add + ' 件，清掉 ' + done + ' 件' + (drop ? '，放下 ' + drop + ' 件' : '')
       : '还没有记录';
     $('diaryBody').innerHTML = days.length
       ? days.map(diaryCard).join('')
@@ -715,6 +735,7 @@
           html += '<input type="text" inputmode="numeric" maxlength="5" placeholder="14:00" data-act="time" data-id="' + esc(t.id) + '" value="' + esc(t.time || '') + '" aria-label="修改时间，如 14:00，留空则只按天提醒" class="time-input">';
           html += '<button class="btn small" data-act="partial" data-id="' + esc(t.id) + '">部分完成</button>';
           html += '<button class="btn small" data-act="done" data-id="' + esc(t.id) + '">完成</button>';
+          html += '<button class="btn small ghost" data-act="drop" data-id="' + esc(t.id) + '">不做了</button>';
           html += '<button class="btn small ghost del-btn" data-act="del" data-id="' + esc(t.id) + '">删除</button>';
           html += '</div></article>';
         });
@@ -842,6 +863,30 @@
     el.classList.remove('hidden');
     clearTimeout(showDragToast.timer);
     showDragToast.timer = setTimeout(function () { el.classList.add('hidden'); }, 5000);
+  }
+
+  // 「不做了」不是删除：任务离场，但理由留在日记里，等于留下它存在过的证据
+  function openDropEditor(t) {
+    var card = document.getElementById('task-' + t.id);
+    if (!card) return;
+    var old = card.querySelector('.drop-edit');
+    if (old) { old.querySelector('input').focus(); return; }
+    var box = document.createElement('div');
+    box.className = 'drop-edit';
+    box.innerHTML = '<input type="text" maxlength="60" placeholder="为什么不做？可留空 · 如：实在不想练了" aria-label="放弃理由">' +
+      '<button class="btn small primary" data-act="drop-ok" data-id="' + esc(t.id) + '">确认放下</button>' +
+      '<button class="btn small ghost" data-act="drop-cancel" data-id="' + esc(t.id) + '">算了</button>';
+    card.appendChild(box);
+    var inp = box.querySelector('input');
+    inp.focus();
+    inp.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        box.querySelector('[data-act="drop-ok"]').click();
+      } else if (ev.key === 'Escape') {
+        if (box.parentNode) box.parentNode.removeChild(box);
+      }
+    });
   }
 
   function endDrag(x, y, cancelled) {
@@ -1722,9 +1767,42 @@
       setHistory(t, todayStr(), t.status);
       logEvent('partial', t);
       refresh();
+    } else if (act === 'drop') {
+      // 不做了：先问一句为什么，理由进日记。任务离开待办，但不再「人间蒸发」
+      openDropEditor(t);
+    } else if (act === 'drop-cancel') {
+      var b1 = e.target.closest ? e.target.closest('.drop-edit') : null;
+      if (b1 && b1.parentNode) b1.parentNode.removeChild(b1);
+    } else if (act === 'drop-ok') {
+      var b2 = e.target.closest ? e.target.closest('.drop-edit') : null;
+      var inp = b2 ? b2.querySelector('input') : null;
+      var reason = inp ? String(inp.value || '').trim().slice(0, 60) : '';
+      t.status = 'dropped';
+      t.dropDate = todayStr();
+      t.dropReason = reason;
+      setHistory(t, todayStr(), 'dropped');
+      logEvent('drop', t, reason ? { reason: reason } : null);
+      if (state.pendingReview) state.pendingReview.taskIds = state.pendingReview.taskIds.filter(function (x) { return x !== id; });
+      refresh();
+      showDragToast('已放下「' + t.title + '」' + (reason ? '：' + reason : ''), function () {
+        t.status = 'pending';
+        t.dropDate = null;
+        t.dropReason = '';
+        setHistory(t, todayStr(), 'pending');
+        logEvent('undo', t);
+        refresh();
+      });
+    } else if (act === 'resurrect') {
+      t.status = 'pending';
+      t.dropDate = null;
+      t.dropReason = '';
+      setHistory(t, todayStr(), 'pending');
+      logEvent('undo', t);
+      refresh();
+      openDiary();
     } else if (act === 'del') {
       if (!confirm('确认删除「' + t.title + '」？删除后无法恢复。')) return;
-      logEvent('drop', t);
+      logEvent('drop', t, { trash: true });
       state.tasks = state.tasks.filter(function (x) { return x.id !== id; });
       refresh();
     }

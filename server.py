@@ -739,7 +739,7 @@ def plan_notifications(tasks, now, already_sent_ids, days_ahead=1):
     """
     items = []
     for task in tasks:
-        if not isinstance(task, dict) or task.get('status') == 'done':
+        if not isinstance(task, dict) or task.get('status') in ('done', 'dropped'):
             continue
         raw_time = str(task.get('time') or '').strip()
         dl = task.get('deadline')
@@ -838,7 +838,7 @@ def build_ics(state):
     for task in state.get('tasks', []):
         if not isinstance(task, dict):
             continue
-        if task.get('status') == 'done':
+        if task.get('status') in ('done', 'dropped'):
             continue
         raw_date = task.get('deadline')
         if not raw_date:
@@ -1098,7 +1098,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 state = {'tasks': []}
             tasks = [t for t in state.get('tasks', [])
-                     if isinstance(t, dict) and t.get('status') != 'done' and t.get('deadline')]
+                     if isinstance(t, dict) and t.get('status') not in ('done', 'dropped') and t.get('deadline')]
             body = build_ics(state).encode('utf-8')
             # 记一笔：谁在什么时候来抓过、抓到几条。外部日历抓不到时，这是唯一能查的现场
             ua = str(self.headers.get('User-Agent') or '')[:200]

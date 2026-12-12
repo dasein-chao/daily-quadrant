@@ -513,3 +513,12 @@ body.dragging-user { user-select: none; -webkit-user-select: none; }
 .diary-k { color: var(--faint); margin-right: 6px; }
 .diary-note { font-size: 12px; color: var(--muted); margin-top: 7px; line-height: 1.6; }
 .diary-quiet { font-size: 12px; color: var(--faint); }
+
+/* 放弃：留下一句理由，任务离场但不算消失 */
+.drop-edit { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.drop-edit input { flex: 1 1 150px; min-width: 0; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; font-size: 13px; background: var(--bg); color: var(--text); }
+.drop-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 6px; line-height: 1.7; }
+.drop-row b { font-weight: 500; }
+.drop-why { font-size: 12px; color: var(--muted); }
+.drop-why::before { content: '—— '; }
+.drop-row .btn { margin-left: auto; }
